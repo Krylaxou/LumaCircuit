@@ -1,0 +1,71 @@
+{
+  "name": "lumacircuit-preview6",
+  "version": "0.9.7",
+  "private": true,
+  "description": "Universal lighting and device control workspace for Windows",
+  "author": "LumaCircuit",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && electron .\"",
+    "build": "tsc -b && vite build",
+    "start": "electron .",
+    "dist": "npm run build && npm test && electron-builder --win dir --x64 --config.directories.output=release-public && python distribution.py",
+    "test": "node --test tests/*.test.cjs"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "openrgb-sdk": "0.6.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "yauzl": "3.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "electron": "45.8.3",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.7",
+    "wait-on": "^8.0.1"
+  },
+  "build": {
+    "appId": "studio.lumacircuit.preview6",
+    "productName": "LumaCircuit 0.9.7",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "signAndEditExecutable": false,
+      "icon": "assets/lumacircuit.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true
+    },
+    "artifactName": "LumaCircuit-Setup-0.9.7.exe",
+    "extraResources": [
+      {
+        "from": "assets/LumaPulse.exe",
+        "to": "LumaPulse.exe"
+      },
+      {
+        "from": "assets/lumacircuit.ico",
+        "to": "lumacircuit.ico"
+      }
+    ],
+    "electronVersion": "45.8.3"
+  },
+  "license": "MIT"
+}

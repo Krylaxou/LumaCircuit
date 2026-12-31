@@ -1,0 +1,32 @@
+<head>
+<title>LumaCircuit</title>
+<meta description="Couleurs locales du clavier virtuel LumaCircuit" />
+<meta publisher="LumaCircuit" />
+</head>
+<body style="padding:0;margin:0"><canvas id="lc" width="320" height="200"></canvas></body>
+<script>
+var ctx=document.getElementById('lc').getContext('2d'),last=0;
+var widths=[[],[1,1,1,1,1,1,1,1,1,1,1,1,1,2],[1.5,1,1,1,1,1,1,1,1,1,1,1,1,1.5],[1.8,1,1,1,1,1,1,1,1,1,1,1,1,1.8],[2.2,1,1,1,1,1,1,1,1,1,1,1,2.2],[1,1,1,1,6,1,1,1]];
+function onCanvasApiEvent(ev){
+ if(ev.sender!=='LumaCircuit'||typeof ev.event!=='string')return;
+ var rows=ev.event.split('_'),lens=[15,14,14,14,13,8];
+ if(rows.length!==6)return;
+ for(var y=0;y<6;y++)if(rows[y].length!==lens[y]*6||!/^[a-fA-F0-9]+$/.test(rows[y]))return;
+ last=Date.now();
+ for(var y=0;y<6;y++){
+   var total=0,pos=0;
+   for(var j=0;j<lens[y];j++)total+=widths[y][j]||1;
+   for(var j=0;j<lens[y];j++){
+     var x=Math.round(pos*320/total),top=Math.round(y*200/6);
+     pos+=widths[y][j]||1;
+     ctx.fillStyle='#'+rows[y].substr(j*6,6);
+     ctx.fillRect(x,top,Math.round(pos*320/total)-x,Math.round((y+1)*200/6)-top);
+   }
+ }
+}
+function update(){
+ if(Date.now()-last>1300){ctx.fillStyle='#000000';ctx.fillRect(0,0,320,200)}
+ window.requestAnimationFrame(update)
+}
+update()
+</script>

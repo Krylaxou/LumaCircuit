@@ -1,0 +1,26 @@
+.lower-grid>.telemetry-panel,.lower-grid>.bridge-panel{grid-column:1/-1}
+.bridge-panel .out-columns,.bridge-panel .out-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:12px}
+.bridge-panel .out-list{grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}
+.out-list:not(:empty){margin-top:12px}
+.out-panel{min-width:0;padding:16px;border:1px solid #2d4359;border-radius:12px;background:#0b1521;color:#d9e7f4;font:14px/1.45 "Segoe UI",sans-serif;overflow-wrap:anywhere}
+.out-panel.on{border-color:#46dabc}
+.out-panel header,.out-buttons{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.out-panel header{color:#74e1ff;margin-bottom:10px}
+.out-panel header span{margin-left:auto;font-size:13px;font-weight:600}
+.out-panel .choice{font-weight:700;font-size:16px}
+.out-panel .choice input{flex-shrink:0}
+.out-buttons label{display:grid;gap:4px}
+.out-buttons{align-items:flex-end}
+.out-panel .out-level{display:grid;gap:10px;margin:12px 0 16px}
+.out-panel .out-level input{height:7px}
+.out-panel .out-buttons button,.out-panel button.secondary-btn{font-size:13px}
+.out-panel button:disabled{opacity:.55;cursor:default}
+.engine-panel{margin-bottom:14px;border:1px solid #547f86;background:#12212e}
+.engine-panel small{display:block;color:#ceddeb;margin-top:8px;line-height:1.55}
+.engine-panel .out-buttons{margin:8px 0}
+.engine-hash{display:block;overflow-wrap:anywhere;white-space:normal;color:#afe3ff}
+.engine-progress{display:grid;gap:4px;padding-top:8px}
+.engine-progress progress{width:100%;height:12px;accent-color:#58d4c7}
+.engine-panel .text-button{text-align:left}
+.pyro-rate{display:grid;gap:8px;padding:12px;border:1px solid var(--border,#354151);border-radius:10px;background:rgba(127,140,165,.045)}
+.pyro-rate small{line-height:1.55}.pyro-rate button{justify-self:start}

@@ -1,0 +1,13 @@
+node_modules/
+dist/
+release*/
+build*/
+*.exe
+*.7z
+*.zip
+*.log
+*.tsbuildinfo
+*.pyc
+__pycache__/
+.env*
+.DS_Store
