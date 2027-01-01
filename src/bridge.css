@@ -24,3 +24,13 @@
 .engine-panel .text-button{text-align:left}
 .pyro-rate{display:grid;gap:8px;padding:12px;border:1px solid var(--border,#354151);border-radius:10px;background:rgba(127,140,165,.045)}
 .pyro-rate small{line-height:1.55}.pyro-rate button{justify-self:start}
+.usb-identify .out-buttons{margin:10px 0}
+.usb-identify li{overflow-wrap:anywhere;line-height:1.55}
+.usb-identify ul{padding-left:20px}
+
+.passive-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:10px;margin-top:12px}
+.passive-card{min-width:0;border:1px solid #53607866;border-radius:12px;padding:12px;background:#151e2f44;display:flex;flex-direction:column;gap:8px}
+.passive-title{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+.passive-title>div{min-width:0;display:grid;gap:4px}
+.passive-card p{margin:0;line-height:1.45}
+.usb-properties pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;max-height:210px;overflow:auto}

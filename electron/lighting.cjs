@@ -138,6 +138,8 @@ function attach(win,ipc,managed){
   win.on('closed',()=>{close();managed?.stop()})
   win.webContents.on('did-start-loading',()=>{close();managed?.stop()})
   ipc.handle('rgb:install',(e,legacy)=>{if(valid(e))require('./effect.cjs')(legacy==='split'?'split':legacy===true)})
+  ipc.handle('rgb:identity-details',(e,id)=>{if(valid(e))return require('./inventory.cjs').inspectIdentity(id);throw Error('Unknown window')})
+  ipc.handle('rgb:identity',e=>{if(valid(e))return require('./inventory.cjs').scanIdentity();throw Error('Unknown window')})
   ipc.handle('rgb:inventory',e=>{if(valid(e))return require('./inventory.cjs').scan();throw Error('Unknown window')})
   ipc.handle('rgb:scan',async (e,port=6742,requested="external",refresh=false)=>{
     if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Incorrect port')
@@ -248,6 +250,6 @@ function attach(win,ipc,managed){
     return Object.fromEntries([...sendTimes].filter(([i])=>enabled.has(i)).map(([i,times])=>[i,times.filter(t=>t>now-1000).length]))
   })
   ipc.handle('rgb:close',e=>{if(valid(e)){close();managed?.stop()}})
-  win.on('closed',()=>['scan','once','frame','close','install','inventory','stats'].forEach(k=>ipc.removeHandler('rgb:'+k)))
+  win.on('closed',()=>['scan','once','frame','close','install','inventory','identity','identity-details','stats'].forEach(k=>ipc.removeHandler('rgb:'+k)))
 }
 module.exports={equalPixels,zoneLayout,attach,mapPixels,outputPixels,minimumInterval,pyroRate}

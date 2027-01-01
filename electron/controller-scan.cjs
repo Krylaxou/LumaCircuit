@@ -27,9 +27,14 @@ async function enumerate(client){
  if(await client.getControllerCount()!==count)throw Error('Controller list changed during detection')
  return devices
 }
+function controllerUsbId(d){
+ const s=String(d.location||'')
+ const m=s.match(/VID[_: ]?([A-F0-9]{4})[^\r\n]*PID[_: ]?([A-F0-9]{4})\b/i)||s.match(/\b([A-F0-9]{4}):([A-F0-9]{4})\b/i)
+ return m?m.slice(1).join(':').toUpperCase():undefined
+}
 function describeController(d,i){
  if(d.scanError)return {name:'Controller #'+(i+1),count:0,names:[],layouts:{},zones:[],modeName:'Unknown',keepLive:false,directMode:false,scanError:d.scanError}
- return {name:d.name,count:d.leds.length,names:d.leds.map(l=>l.name),vendor:d.vendor||'',usbVendor:String(d.location||'').match(/vid[_: ]?[a-f0-9]{4}/i)?.[0]||'',safetyHold:m55SafetyHold(d),zoneInfo:(d.zones||[]).map(z=>({name:z.name, count:z.ledsCount,min:z.ledsMin,max:z.ledsMax}))}
+ return {name:d.name,count:d.leds.length,names:d.leds.map(l=>l.name),vendor:d.vendor||'',usbId:controllerUsbId(d),usbVendor:String(d.location||'').match(/vid[_: ]?[a-f0-9]{4}/i)?.[0]||'',safetyHold:m55SafetyHold(d),zoneInfo:(d.zones||[]).map(z=>({name:z.name, count:z.ledsCount,min:z.ledsMin,max:z.ledsMax}))}
 }
 function sameController(a,b){
  return a.name===b.name&&a.vendor===b.vendor&&a.type===b.type&&a.location===b.location&&a.serial===b.serial&&

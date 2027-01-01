@@ -17,7 +17,7 @@ window.lumaCircuit={onWindowActive:fn=>{window.vis=fn;return ()=>{}},
  getCaptureSources:async()=>[{id:'screen:1:0',name:'Test screen',thumbnail:'',displayId:'1'}],selectCaptureSource:()=>true,
  appVersion:'0.9.9',playback:async want=>{window.playing=want;if(want)window.receive?.('ready')},onBands:fn=>{window.receive=fn;return ()=>{window.receive=null}},
 checkUpdates:async()=>{events.push(['checkUpdate']);if(window.failCheck)throw Error('offline');return window.mockUpdate||{status:'unpublished'}},downloadUpdate:async version=>{window.got=version},showUpdate:async()=>{window.shown=true},
- setStartup:async v=>{localStorage.setItem('testBoot',String(v));return v},getStartup:async()=>localStorage.getItem('testBoot')!=='false',inventory:async()=>[],onLost:fn=>{window.simulateLoss=fn;return ()=>{}},
+ setStartup:async v=>{localStorage.setItem('testBoot',String(v));return v},getStartup:async()=>localStorage.getItem('testBoot')!=='false',inventory:async()=>[{id:'05AC:0250',kind:'keyboard',name:'USB keyboard (shared ID)',sharedId:true,usbParent:true},{id:'1B1C:1B70',kind:'mouse',name:'Corsair M55 RGB Pro',protected:true,usbParent:true}],usbDetails:async id=>[{bus:'HID',name:'Generic keyboard',className:'Keyboard',product:'USB Keyboard',manufacturer:'Example',tokens:['MI_03','HID_DEVICE_UP:0001_U:0006']}],usbIdentity:async()=>window.usbConnected?[{id:'046D:C232',names:['Gaming Virtual Keyboard'],interfaces:1,usbParent:false,virtualHint:true},{id:'1234:5678',names:['Generic keyboard'],interfaces:2,usbParent:true,virtualHint:false}]:[],onLost:fn=>{window.simulateLoss=fn;return ()=>{}},
  engineStatus:async()=>({...engine}),engineInstall:async source=>{events.push(['install',source]);localStorage.setItem('mock-installed','true');engine.installed=true;engine.verified=true;engine.source='chocolatey-verified';return {...engine}},
  engineDiagnose:async()=>{events.push(['check']);return {...engine}},engineOpenRelease:async()=>{},
  scan:async(port,backend,refresh)=>{events.push(['scan',port,backend,refresh]);if(backend==='managed'){if(sessionStorage.getItem('fail1')&&events.filter(e=>e[0]==='scan').length===1)throw Error('USB not ready');if(engine.conflicts.length)throw Error('Ferme ces logiciels RGB');engine.running=true;engine.phase='running'}return [
@@ -49,6 +49,22 @@ with sync_playwright() as pw:
  click('Settings for ROCCAT Pyro')
  click('Use this mode')
  click('All devices')
+ card=page.locator('.passive-card').filter(has_text='USB keyboard (shared ID)')
+ expect(card).to_be_visible()
+ expect(card.get_by_text('RGB control not verified',exact=True)).to_be_visible()
+ card.get_by_role('button',name='Read USB properties').click()
+ expect(card.locator('pre')).to_contain_text('MI_03')
+ assert page.locator('.passive-card').filter(has_text='Corsair M55 RGB Pro').count()==0
+ page.get_by_text('Find a missing USB device',exact=True).click()
+ click('1. Scan while unplugged')
+ expect(page.get_by_text('Baseline saved. Connect the device using its USB cable, then compare.')).to_be_visible()
+ page.evaluate("window.usbConnected=true")
+ click('2. Plug in and compare')
+ expect(page.get_by_text('046D:C232',exact=True)).to_be_visible()
+ expect(page.get_by_text('Known virtual Logitech keyboard ID. Check the physical USB parent before choosing a driver.')).to_be_visible()
+ expect(page.get_by_text('1234:5678',exact=True)).to_be_visible()
+ page.get_by_text('Find a missing USB device',exact=True).click()
+
  page.get_by_role('checkbox',name='ROCCAT Pyro · 105 LED').check()
  assert page.get_by_role('checkbox',name='CORSAIR M55 RGB PRO Gaming Mouse · 1 LED').is_disabled()
  click('Settings for ROCCAT Pyro')

@@ -27,3 +27,13 @@ test('process metrics sum CPU and KiB, report missing private memory as unavaila
  assert.deepEqual(aggregateMetrics([a,b]),{cpu:4.25,workingMiB:150,privateMiB:30,processes:2})
  assert.equal(aggregateMetrics([a,{cpu:{percentCPUUsage:1},memory:{workingSetSize:1024}}]).privateMiB,null)
 })
+test('identical device previews avoid redundant renders while changes and removals are kept',()=>{
+ const {samePreviewFrames}=load('src/engine/previewFrames.ts')
+ const a={0:[{red:1,green:2,blue:3}],2:[{red:10,green:20,blue:30}]}
+ assert.equal(samePreviewFrames(a,structuredClone(a)),true)
+ const b=structuredClone(a);b[2][0].blue=31
+ assert.equal(samePreviewFrames(a,b),false)
+ assert.equal(samePreviewFrames(a,{0:a[0]}),false)
+ assert.equal(samePreviewFrames(a,{0:a[0],3:a[2]}),false)
+ assert.equal(samePreviewFrames({},{}),true)
+})

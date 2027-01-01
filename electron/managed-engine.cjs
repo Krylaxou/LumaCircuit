@@ -6,6 +6,7 @@ const fs=require('node:fs'),fsp=fs.promises,path=require('node:path'),net=requir
 const {spawn,execFile}=require('node:child_process')
 const {pipeline}=require('node:stream/promises')
 const yauzl=require('yauzl')
+const {protectManagedDetectors}=require('./detector-safety.cjs')
 const VERSION='1.0',PORT=16742
 const {RELEASE_URL,FALLBACK_URL,EXPECTED_SHA256,MAX_ARCHIVE,hashFile,verifyHash,trustedUrl,limiter,downloadArchive}=require('./engine-download.cjs')
 const RELEASE_PAGE='https://openrgb.org/releases.html'
@@ -195,6 +196,7 @@ class ManagedEngine{
    const exe=await this.verifiedExe()
    const config=path.join(this.base,'openrgb-config-'+VERSION)
    await fsp.mkdir(config,{recursive:true})
+   await protectManagedDetectors(config)
    if(this.quitting||token!==this.generation)throw Error('Start canceled')
    const child=this.child=this.spawnProcess(exe,['--config',config,'--noautoconnect','--server','--server-host','127.0.0.1','--server-port',String(PORT)],{cwd:path.dirname(exe),windowsHide:true,stdio:'ignore',shell:false,detached:false})
    let died=false

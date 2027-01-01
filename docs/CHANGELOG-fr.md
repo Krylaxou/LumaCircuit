@@ -1,3 +1,9 @@
+## 0.10.2 — Candidat de test
+
+- Désactivation préventive du détecteur M55 dans le moteur OpenRGB géré ; contrôle RGB de la souris toujours bloqué. Validation physique nécessaire.
+- Assistant USB en lecture seule pour identifier les périphériques manquants, sans pilote expérimental.
+- Suppression des rafraîchissements d’aperçu identiques, cadence physique conservée.
+
 ## 0.9.7 — Installation et mises à jour
 
 - Le guide affiche les réglages de connexion Windows et de reprise RGB. La dernière session est le choix initial. Les préférences existantes sont conservées.

@@ -41,6 +41,7 @@ test('port identity must be owned and loopback; reject wildcard and other PID',(
 test('explicit import installs verified portable bundle without executing it; starts only on request, stops owned process',async t=>{
  const {root,zip}=await fixture(t);let launched=0,killed=0,child
  const manager=new ManagedEngine({base:path.join(root,'hardware'),platform:'win32',expectedHash:expectedFor(zip),processList:async()=>[{name:'explorer.exe',pid:12},{name:'lghub_updater.exe',pid:42}],checkPort:async()=>!!child&&!child.killed,checkListener:async(pid,p)=>pid===123&&p===PORT,spawnProcess:(exe,args,opts)=>{
+  const cfg=args[args.indexOf('--config')+1];assert.equal(JSON.parse(fss.readFileSync(path.join(cfg,'OpenRGB.json'),'utf8')).Detectors.detectors['Corsair M55 RGB PRO'],false);
   launched++;assert.ok(exe.endsWith('OpenRGB.exe'));assert.ok(args.includes('--noautoconnect'));assert.ok(args.includes('127.0.0.1'));assert.ok(args.includes(String(PORT)));assert.ok(args.includes('--config'));assert.equal(opts.shell,false)
   child=new EventEmitter();child.pid=123;child.kill=()=>{child.killed=true;killed++;child.emit('exit',0)};return child
  },watchMs:60000})

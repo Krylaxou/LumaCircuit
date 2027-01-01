@@ -1,8 +1,7 @@
-import {useEffect,useState} from 'react'
+import {useUsbInventory,unmatchedUsb,isProtected,canEstimate} from './PassiveDevices'
 import {Mouse,Cpu,Keyboard,Fan,Lightbulb,MemoryStick,Monitor,RefreshCw} from 'lucide-react'
 export type Pixel={red:number,green:number,blue:number}
-export type Preview={id:string,name:string,count:number,status:string,pixels:Pixel[],kind?:string}
-type Usb={id:string,name:string,kind:string}
+export type Preview={id:string,name:string,count:number,status:string,pixels:Pixel[],kind?:string,usbId?:string}
 export type PreviewState={items:Preview[],signal:boolean,level:number}
 export const emptyPreview:PreviewState={items:[],signal:false,level:100}
 const rgb=(p:Pixel)=>'rgb('+[p.red,p.green,p.blue].join(',')+')'
@@ -24,23 +23,17 @@ function Visual({name,pixels,kind}:{name:string,pixels:Pixel[],kind?:string}){
  {c==='fan'&&dots.length>1?<svg width="66" height="66" viewBox="0 0 64 64" aria-label="LED ring">{dots.map((p,i)=>{const a=i*2*Math.PI/dots.length;return <circle key={i} cx={32+26*Math.sin(a)} cy={32-26*Math.cos(a)} r={Math.min(5,75/dots.length)} fill={rgb(p)}/>})}</svg>:<div className="device-leds">{dots.length?dots.map((p,i)=><i key={i} style={{background:rgb(p),boxShadow:'0 0 5px '+rgb(p)}}/>):<i className="empty-led"/>}</div>}</div>
 }
 export function DevicePreview({state,grid,mouseColor}:{state:PreviewState,grid:number[][][],mouseColor?:number[]}){
- const [usb,setUsb]=useState<Usb[]>([]),[busy,setBusy]=useState(false),[note,setNote]=useState('')
- async function scan(){
-  if(!window.lumaCircuit?.inventory)return
-  setBusy(true);setNote('')
-  try{setUsb(await window.lumaCircuit.inventory())}catch{setNote('Inventaire USB indisponible. Les sorties OpenRGB restent visibles.')}finally{setBusy(false)}
- }
- useEffect(()=>{void scan()},[])
+ const {usb,busy,error,scan}=useUsbInventory()
  const center=grid[3]?.[Math.floor((grid[3]?.length||1)/2)]||[0,0,0]
  const sample={red:Math.round(center[0]*state.level/100),green:Math.round(center[1]*state.level/100),blue:Math.round(center[2]*state.level/100)}
  const mouseSample=localStorage.getItem("lc70-signal-protocol")==="split"&&mouseColor?{red:Math.round(mouseColor[0]*state.level/100),green:Math.round(mouseColor[1]*state.level/100),blue:Math.round(mouseColor[2]*state.level/100)}:sample
- const extras=usb.filter(d=>!state.items.some(p=>p.name.toLowerCase()===d.name.toLowerCase()||(/harpoon/i.test(p.name)&&/harpoon/i.test(d.name))||(/pyro/i.test(p.name)&&/pyro/i.test(d.name))))
+ const extras=unmatchedUsb(usb,state.items)
  return <div className="device-previews">
- <div className="panel-header"><div><h3>Overview of devices</h3><p>OpenRGB trames sent · estimated overview for SignalRGB</p></div><button className="secondary-btn" disabled={busy||!window.lumaCircuit?.inventory} onClick={scan} title="Update USB devices"><RefreshCw size={15}/> {busy?'Scan...':'Update USB'}</button></div>
- {note&&<p>{note}</p>}
+ <div className="panel-header"><div><h3>Overview of devices</h3><p>OpenRGB frames sent · estimated SignalRGB preview</p></div><button className="secondary-btn" disabled={busy||!window.lumaCircuit?.inventory} onClick={()=>void scan()} title="Update USB devices"><RefreshCw size={15}/> {busy?'Scan...':'Update USB'}</button></div>
+ {error&&<p>Windows USB Inventory unavailable</p>}
  <div className="device-preview-grid">
  {state.items.map(d=><article key={d.id} className="device-preview-card"><strong>{d.name}</strong><small>{d.status} · {d.count} LED</small><Visual name={d.name} kind={d.kind} pixels={d.status==='SignalRGB · estimated'?[category(d.name)==='mouse'?mouseSample:sample]:d.pixels}/></article>)}
- {extras.map(d=><article key={d.id} className="device-preview-card"><strong>{d.name}</strong><small>{state.signal?'USB detected · Estimated RGB signal':'USB detected · not controlled'}</small><Visual name={d.name} kind={d.kind} pixels={state.signal?[d.kind==='mouse'?mouseSample:sample]:[]}/></article>)}
+ {extras.map(d=><article key={d.id} className="device-preview-card"><strong>{d.name}</strong><small>{isProtected(d)?'Protected · OpenRGB disabled':state.signal&&canEstimate(d)?'USB detected · Estimated RGB signal':'RGB control not verified'}</small><Visual name={d.name} kind={d.kind} pixels={state.signal&&canEstimate(d)?[d.kind==='mouse'?mouseSample:sample]:[]}/></article>)}
  </div>
  {!state.items.length&&!extras.length&&<p>Detects OpenRGB outputs or updates USB inventory.</p>}
  <small>Known USB models are identified without opening their RGB interface. An overview does not confirm the actual color received by the hardware.</small>

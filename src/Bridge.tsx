@@ -3,6 +3,9 @@ import families95 from '../electron/coexist.json'
 import ConflictGuide from './ConflictGuide'
 import {signature,restoreIndices,routeChoices,type Routes,type DisplaySource} from './engine/routing'
 import {record} from './Diagnostics'
+import {UsbIdentify} from './UsbIdentify'
+import {PassiveDevices} from './PassiveDevices'
+import {samePreviewFrames} from './engine/previewFrames'
 import {Align,type Zone,type Config,type Device,type Probe} from "./Align"
 import {useMemo,useEffect,useRef,useState} from 'react'
 import {Search,SlidersHorizontal,ArrowLeft,LayoutGrid,Keyboard,Mouse,Cpu,Lightbulb,Radio,ShieldCheck,Download,RefreshCw,Server,MemoryStick,Fan} from 'lucide-react'
@@ -279,7 +282,7 @@ export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,p
    catch(e){setEngineNote(String(e))}
    finally{wait(false)}
  }
- useEffect(()=>{onPreview({signal:sending,level:signalLevel,items:list.map((d,i)=>({id:"openrgb-"+i,name:d.name,count:d.count,kind:kind(d),status:sending&&isPeripheral(d)?"SignalRGB · estimated":ids.includes(i)?engineLabel+" · envoi":engineLabel+" · detected",pixels:ids.includes(i)?frames[i]||[]:[]}))})},[list,ids,sending,signalLevel,frames,onPreview,engineLabel])
+ useEffect(()=>{onPreview({signal:sending,level:signalLevel,items:list.map((d,i)=>({id:"openrgb-"+i,name:d.name,count:d.count,usbId:d.usbId,kind:kind(d),status:d.safetyHold?"Protected · OpenRGB disabled":sending&&isPeripheral(d)?"SignalRGB · estimated":ids.includes(i)?(managed?"Managed engine · sent":"External OpenRGB · sent"):(managed?"Managed engine · detected":"External OpenRGB · detected"),pixels:ids.includes(i)?frames[i]||[]:[]}))})},[list,ids,sending,signalLevel,frames,onPreview,engineLabel,managed])
  function reset(){watchForClear(false);clearFilters();setLost(false);markZone(null);zoneSelect(0);setEdit(-1);setFrames({});select([]);setList([]);setTest("");locate(null);say('');details('')}
  function error(e:unknown,requested:Backend=backend){
    record("RGB "+requested+": "+String(e).slice(0,240))
@@ -299,7 +302,7 @@ export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,p
        const {screenProject,calibrationGrid,grid,config,test,probe,routedOutputs,list}=latest.current
        const frame=test?grid.map(row=>row.map(()=>colorTest(test))):grid
        const sent=await api.sendFrame(ids,frame,test?config.map(c=>({...c,zones:undefined,level:100})):config.map((c,i)=>(calibrationGrid&&list[i]&&kind(list[i])==='keyboard'?{...c,sample:'map',level:100,zones:undefined,zoneProbe:null,gridOverride:calibrationGrid}:{...c,zoneProbe:i===zoneRef.current.edit?zoneRef.current.zoneProbe:null,gridOverride:screenProject&&kind(list[i])==="keyboard"&&c.sample==="map"?screenProject(routedOutputs[signature(list[i])]||routedOutputs.__primary||grid):routedOutputs[signature(list[i])]||routedOutputs.__primary})),probe,previewRef.current)
-       if(live&&sent&&previewRef.current)setFrames(sent)
+       if(live&&sent&&previewRef.current)setFrames(old=>samePreviewFrames(old,sent)?old:sent)
        if(first&&live){record('RGB output active · '+ids.length+' devices at up to '+Math.min(fps,performance.openCap)+' FPS');say('Click on a device to adjust its light.');first=false}
      }catch(e){if(live&&!rescanning.current){error(e);reconnectAfterLoss.current()}}
      finally{pending=false}
@@ -503,6 +506,7 @@ export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,p
  <label><Search size={17}/><input aria-label="Find a device" type="search" placeholder="Device name, type or brand" value={query} onChange={e=>search(e.target.value)}/></label>
  {([['all','All',list.length],['on','Assets',ids.length],['off','Inactive',list.length-ids.length]] as const).map(([v,n,c])=><button key={v} aria-pressed={filter===v} onClick={()=>filterBy(v)}>{n} <b>{c}</b></button>)}
  </div>}
+ {edit<0&&<><PassiveDevices known={list} active={visible&&view==="devices"}/><UsbIdentify/></>}
  {list.length>0&&edit<0&&<details className="device-diagnostics"><summary>Detection details</summary><p>{list.length} SDK controllers · {list.filter(d=>d.count>0).length} with accessible LEDs · {list.filter(d=>d.scanError).length} unreadable</p><p>Missing hardware? Rescan devices. Compare with the existing OpenRGB SDK server in Compatibility mode. For unconfigured LED headers, set their LED count in OpenRGB first. Some motherboard and RAM controllers require additional Windows permissions or official drivers.</p><ul>{list.map((d,i)=><li key={i}>{d.name} · {d.count} LED · {d.modeName}{d.scanError?' · '+d.scanError:''}{owners[i]?' · '+owners[i]:''}</li>)}</ul></details>}
  {list.length>0&&edit<0&&!matches.some(Boolean)&&<p role="status">No devices match this filter. <button className="text-button" onClick={clearFilters}>View All</button></p>}
  <div className={"out-list"+(edit>=0?" editing":"")}>

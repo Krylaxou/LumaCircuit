@@ -28,7 +28,9 @@ declare global {
       hide?():Promise<void>;
       quit?():Promise<void>;
       cursorDisplay?():Promise<string>;
-      inventory():Promise<{id:string,name:string,kind:string}[]>;
+      usbDetails?(id:string):Promise<import("./UsbIdentify").UsbProperties[]>;
+      usbIdentity?():Promise<import("./UsbIdentify").UsbCandidate[]>;
+      inventory():Promise<import("./PassiveDevices").UsbDevice[]>;
       engineStatus?():Promise<HardwareEngineStatus>;
       engineDiagnose?():Promise<HardwareEngineStatus>;
       engineInstall?(source:"download"|"import",repair?:boolean):Promise<HardwareEngineStatus>;

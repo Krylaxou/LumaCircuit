@@ -1,6 +1,19 @@
 # Changelog
 
-## 0.10.1 · test build
+## 0.10.3 · maintainer test build
+
+- Show additional Windows USB keyboards and mice in Devices and previews, clearly distinguished from available RGB outputs. No RGB commands are sent to unverified devices.
+- Show the M55 safety hold even when the managed detector excludes it. Do not lift the existing protections.
+- Report shared VID/PID 05AC:0250 without assigning a TECURS driver; add read-only selected USB property inspection (manufacturer, bus description, revision, interface and usage tokens). Reports exclude raw instance paths.
+- Coalesce USB inventory reads and correct audio-frequency labels and selected French translations.
+
+## 0.10.2 · maintainer test build
+
+- Disable the exact Corsair M55 RGB PRO detector before launching the managed OpenRGB 1.0 engine; retain SDK RGB write hold. Requires physical input validation.
+- Add on-demand read-only USB identity comparison for missing devices, including generic vendors and the Logitech virtual keyboard ID warning. Reports omit raw instance paths; detection is not RGB driver support.
+- Avoid redundant unchanged RGB device preview state updates without changing physical output cadence.
+
+## 0.10.1
 
 - Responsive Studio workspace and profiles/audio shelf placement fixed.
 - Read-only SDK controller enumeration preserves indices and reports unreadable descriptors.

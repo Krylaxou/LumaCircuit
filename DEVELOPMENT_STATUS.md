@@ -5,7 +5,7 @@ Updated 2027-01-01. Maintain this file as the current handoff; use CHANGELOG.md 
 ## Baselines
 
 - Public repository: Krylaxou/LumaCircuit, main, release v0.10.1 published 2027-01-01. Verified release page marks it Latest and lists the exact tested Windows installer and source archive; tag package.json reports 0.10.1. Public version has profile/session restoration, Windows tray and startup, managed RGB, manual/daily update checks.
-- Latest test build: 0.10.1 (source archive and unsigned Windows installer retained privately). 0.10.0 was reported working except for a Studio layout defect. 0.10.1 has five positive maintainer hardware/UI checks; zone toggling remains untested on physical devices. The exact tested installer was published unchanged; public release includes known hardware limitations.
+- Latest validated public build: 0.10.1. Local 0.10.3 candidate built from 0.10.2; private installer pending physical acceptance. 0.10.0 was reported working except for a Studio layout defect. 0.10.1 has five positive maintainer hardware/UI checks; zone toggling remains untested on physical devices. The exact tested installer was published unchanged; public release includes known hardware limitations.
 
 ## Architecture / where to look
 
@@ -28,13 +28,18 @@ The managed engine installs OpenRGB separately. Hardware availability, mappings 
 
 - 0.10.1: responsive Studio layout, improved SDK controller enumeration and list-change recovery, managed rescans, independent zone toggles, M55 reservation by name/USB identity, and expanded vendor conflict diagnostics.
 
+- 0.10.2: managed OpenRGB pre-launch exact M55 detector exclusion (SDK write hold retained), on-demand USB identity comparison, virtual keyboard warning for 046D:C232, no raw serial/instance paths exposed; deduplicated unchanged preview frame updates.
+
+- 0.10.3: read-only passive keyboard/mouse inventory in Devices and previews; M55 safety card; shared 05AC:0250 warning; selected USB property report; deduplicated inventory requests and translation fixes.
+
 ## Open issues / current evidence
 
 | Priority | Issue and next check |
 | --- | --- |
-| Critical | Corsair M55 right-click failure reported locally and upstream (OpenRGB #3810); cause unconfirmed. Candidate blocks OpenRGB frame and single-shot writes for this family. Discovery is still delegated to OpenRGB. Keep input integrity and the hold until safe Windows investigation proves the cause/resolution. |
+| Critical | Corsair M55 right-click failure reported locally and upstream (OpenRGB #3810); cause unconfirmed. Candidate blocks OpenRGB frame and single-shot writes for this family. 0.10.2 inhibits the precise M55 detector before managed launch; external engines remain untouched. 0.10.2 user reports mouse input works with LumaCircuit running, but no RGB detection. Hold remains active until safe driver validation. |
 | High | Physical blue/yellow frame previously missing or stale, Screen output sometimes returning only after restart. 0.10.0 reported working; continue routine regression checks. |
 | High | GPU and motherboard detection on a second PC reported OK in 0.10.1. Physical zone toggling remains untested; broader device coverage still requires hardware validation. |
+| High | TECURS KB510: Windows key events reach preview but device is absent from RGB SDK, no physical lighting. User now reports physical parent 05AC:0250 (15 interfaces); shared ID is not a unique controller identity. Earlier 046D:C232 is a Logitech virtual keyboard ID. Use selected USB property report; no generic write. |
 | Medium | Verify startup confirmation, session/profile restoration, independent playback and screen capture on Windows, including audio/capture source changes and USB reconnection. Check French coverage for remaining technical labels and accessibility in both views. |
 
 Past user confirmations include stable Pyro animation up to 25 FPS, Harpoon/GPU detection, multi-display capture, background operation and profile retention on earlier builds. These do not replace candidate regression testing. Preserve G HUB headset/audio coexistence and confirmed behavior.
@@ -47,8 +52,20 @@ Past user confirmations include stable Pyro animation up to 25 FPS, Harpoon/GPU 
 - Maintainer-reported physical Windows checks: Studio display and scrolling OK; keyboard, mouse, GPU detection OK; keyboard reconnection after unplug OK; Windows startup with G HUB active OK; GPU and motherboard detection on second PC OK.
 - Individual RGB-zone activation/deactivation: not tested on physical hardware. M55 right-click resolution not established; keep RGB safety hold. The exact authorized installer is now published.
 
+## Latest test evidence (0.10.2, 2027-01-01)
+
+- Node suite: 112 passed, 0 failed. Targeted USB and managed-engine safety: 19 passed. Production build passed with exact cached locked dependency versions.
+- Simulated UI tests: ui0101.py extended with USB comparison, safety, zone and recovery checks; capture098.py and ui099.py passed. No Windows hardware or performance measurements in this environment.
+- Native source byte-identical to prior validated build, reused matching compiled native helpers. Packaged ASAR version and relevant source and frontend asset bytes checked. Unsigned Windows x64 NSIS installer CRC and included app/native binaries verified; SHA-256: `da37731326dbdaea55cb28d2c542a80594d0b5dc6c9b0b80eab5074bce38c201`.
+
+## Latest test evidence (0.10.3, 2027-01-01)
+
+- Production build and 116 Node tests passed (11 targeted USB/safety tests). Simulated UI scenarios ui0101.py, capture098.py and ui099.py passed, including passive-device report, SDK M55 reservation, calibration and playback. No physical Windows validation.
+- Native code unchanged and matching compiled helpers reused. Unsigned Windows x64 NSIS installer CRC and included app/native binaries verified. Packaged ASAR version and relevant source and frontend asset bytes checked. Installer SHA-256: `76a75427f70280f57d17d2012b54b6b25fed9de560450c78e91244d728756cfd`.
+
 ## Next tasks
 
-1. Verify zone switching on a device with multiple exposed RGB zones. Keep other zones active and verify restoration.
-2. M55 next-candidate mitigation: OpenRGB release_1.0 uses the exact detector name `Corsair M55 RGB PRO` and `Detectors.detectors[name]`. A local candidate disables only this detector in the managed configuration before launch; SDK write hold remains. Sixteen targeted tests passed; the candidate is not yet a release and Windows physical input validation is required. TECURS KB510: obtain actual USB VID/PID in wired mode using read-only PnP inventory, then compare supported backends; do not identify Logitech IDs as the keyboard.
-3. Prepare 0.10.2 performance work: baseline CPU/RAM, frame cadence, background cost and capture/preview overhead; optimize incrementally and verify regressions on Windows.
+1. Test the M55 with the managed engine, without standalone OpenRGB: confirm normal right-click and buttons before/after detection; M55 RGB must remain excluded. Other devices should still animate. Use iCUE separately for mouse lighting.
+2. On TECURS KB510 in cabled USB mode, open Devices → USB devices without active SDK output → 05AC:0250 → Read USB properties → Copy USB properties. Confirm controller and compatible driver before any writes. Confirm onboard lighting responds to Fn + PgUp. If no passive device is listed, use the existing unplug/compare diagnostic.
+3. Validate CPU/RAM on Windows using the same profile/effect as 0.10.1, check background Pulsar, reconnect and profiles. Broader compatibility and performance remain progressive.
+4. Publish only after maintainer validation and authorization.

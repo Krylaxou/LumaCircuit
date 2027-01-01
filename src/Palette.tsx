@@ -40,7 +40,7 @@ export const Colors=memo(function Colors({p,change,audio,single}:{p:Palette,chan
  const [filter,F]=useState('All'),[query,Q]=useState('')
  return <>
  <div className="palette-library"><div className="palette-library-head"><b>Pallets · {presets.length}</b><select aria-label="Pallet family" value={filter} onChange={e=>F(e.target.value)}>{['All','Contrast','Neon','Nature','Pastel','Classic'].map(s=><option key={s}>{s}</option>)}</select></div><input aria-label="Find a palette" placeholder="Looking for a palette..." value={query} onChange={e=>Q(e.target.value)}/><div className="picks pallet-scroll">{presets.filter(([n,,,,g])=>(filter==='All'||filter===g)&&n.toLowerCase().includes(query.toLowerCase())).map(([name,a,b,c])=><button key={name} aria-pressed={p.a===a&&p.b===b&&p.c===c&&p.hue===0} onClick={()=>set({a,b,c,hue:0,three:single?p.three:true})}><i className="palette-sample" style={{background:'linear-gradient(90deg,'+[a,b,c].join(',')+')'}}/>{name}</button>)}</div></div>
- <div className="choice">{(['a','b','c'] as const).slice(0,single?1:p.three?3:2).map((key,i)=><label key={key}>{(audio?(p.three?['Low','Medium','Acute']:['Low','Acute']):['Main','Secondary','Third'])[i]}<input type="color" value={p[key]} onChange={e=>set({[key]:e.target.value})}/>{p[key]}</label>)}</div>
+ <div className="choice">{(['a','b','c'] as const).slice(0,single?1:p.three?3:2).map((key,i)=><label key={key}>{(audio?(p.three?['Bass','Mids','Highs']:['Bass','Highs']):['Main','Secondary','Third'])[i]}<input type="color" value={p[key]} onChange={e=>set({[key]:e.target.value})}/>{p[key]}</label>)}</div>
  {!single&&<label><input type="checkbox" checked={p.three} onChange={e=>set({three:e.target.checked})}/> Activate Third Color</label>}
  {!single&&<div className="lc-harmony">
  <span>Create harmony from the first color</span>
@@ -80,7 +80,7 @@ export const AudioControls=memo(function AudioControls({opts,options,audioPalett
  <summary>Frequency and light</summary>
  {slider('bass','Low',0,250)}
  {slider('mids','Medium',0,250)}
- {slider('treble','Acute',0,250)}
+ {slider('treble','Highs',0,250)}
  {slider('response','Amplification of weak sounds',40,250)}
  {slider('glow','Background light')}
  {['Bars','Spectrum','Mirror','Diamond'].includes(o.view)&&slider('tips','White on the ridges')}

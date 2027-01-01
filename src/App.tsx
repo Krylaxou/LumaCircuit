@@ -682,7 +682,7 @@ function App() {
       <aside className="sidebar">
         <div className="brand">
           <img className="brand-mark" src="./lumacircuit.png" alt=""/>
-          <div><strong>LumaCircuit</strong><span>0.10.1 · Studio RGB</span></div>
+          <div><strong>LumaCircuit</strong><span>0.10.3 · Studio RGB</span></div>
         </div>
         <nav aria-label="Main navigation">
           {simple?<button className={'nav-item '+(!hardware?'selected':'')} onClick={()=>view(true)}><Sparkles size={19}/> My lighting</button>:<>
@@ -805,7 +805,7 @@ function App() {
                 {visibleUI&&!simple&&<Board project={projectFrame} toggleProject={v=>{setProjectFrame(v);localStorage.setItem("lc10-project",v?"yes":"no")}} fit={fit} set={setFit} spot={spot} pick={pick} grid={shown} trigger={trigger} signalActive={hardwarePreview.signal}/>}
               </div>
             </div>
-            <div className="keyboard-foot"><span><i className="legend-dot cyan-dot"/> {active && mode === "screen" ? "Colors from the actual capture" : `Effet : ${modes.find(m=>m.id===mode)?.name}`}</span><span>Last key: <b>{lastKey || "—"}</b></span></div>
+            <div className="keyboard-foot"><span><i className="legend-dot cyan-dot"/> {active && mode === "screen" ? "Colors from the actual capture" : <>Effect: {modes.find(m=>m.id===mode)?.name}</>}</span><span>Last key: <b>{lastKey || "—"}</b></span></div>
             {mode==='audio'&&<div className="audio-monitor"><div className="audio-monitor-head"><div><h3>Frequency analysis</h3><small>{demo?'Simulated data without sound':audioReady?'Live System Audio':'Start capture or demo'}</small></div><button className="secondary-btn" aria-pressed={demo} onClick={()=>setDemo(v=>!v)}>{demo?'Stop demo':'Silent demo'}</button></div>
               <div className="frequency-meters">{ranges.map((z,i)=><div key={z.name}><strong>{z.name}</strong><div className="freq-track"><i style={{width:Math.round((shownAudio.zones?.[i]??0)*100)+'%',background:opts.frequencyColors?.[i]??defaultFrequencyColors[i]}}/></div><small>{z.lo}–{z.hi} Hz</small></div>)}</div>
               {demo&&<small>The demo also animates already enabled RGB outputs. No sound is generated.</small>}
@@ -829,7 +829,7 @@ function App() {
           </section>
           <Bridge screenProject={screenProject} resume={resumeOutputs} setResume={setResumeOutputs} onSetup={detected} previewVisible={visibleUI} visible={hardware} performance={profile} onPreview={setHardwarePreview} routes={routes} setRoutes={setRoutes} screens={screens} calibrationGrid={spot?shown:null} routedOutputs={routedOutputs} grid={grid} signalGrid={signalGrid} keys={keyLabels}/>
         </div>
-        <footer className="footer"><span>LumaCircuit 0.10.1</span><span>Local processing · Windows</span></footer>
+        <footer className="footer"><span>LumaCircuit 0.10.3</span><span>Local processing · Windows</span></footer>
       </main>
 
       {capturePickerOpen && (
