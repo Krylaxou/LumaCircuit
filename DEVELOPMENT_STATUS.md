@@ -5,7 +5,7 @@ Updated 2027-01-01. Maintain this file as the current handoff; use CHANGELOG.md 
 ## Baselines
 
 - Public repository: Krylaxou/LumaCircuit, main, version 0.9.7 (confirmed from package.json at the time of this update). Public version has profile/session restoration, Windows tray and startup, managed RGB, manual/daily update checks.
-- Latest local test build: 0.10.0, developed through 0.9.8 and 0.9.9. Installer and source archive prepared; maintainer hardware acceptance pending. The 0.10.0 source is a separate working snapshot, not yet in public main. Check the actual working version before using candidate-specific paths or tests.
+- Latest test build: 0.10.1 (source archive and unsigned Windows installer retained privately). 0.10.0 was reported working except for a Studio layout defect. 0.10.1 has five positive maintainer hardware/UI checks; zone toggling remains untested on physical devices. Candidate source is separate from public main. Restore the exact 0.10.1 source archive before starting the next version, and check the actual working version.
 
 ## Architecture / where to look
 
@@ -20,32 +20,35 @@ Updated 2027-01-01. Maintain this file as the current handoff; use CHANGELOG.md 
 
 The managed engine installs OpenRGB separately. Hardware availability, mappings and lighting modes depend on OpenRGB/backend support. Device identity and ownership must be checked before activation.
 
-## Completed in local candidate (pending Windows acceptance)
+## Completed in local candidate
 
 - 0.9.8: first-run setup, English interface, screen capture retry without audio, calibration recovery for invalid saved data and interrupted drags.
 - 0.9.9: independent Windows playback capture, Simple-view calibration and managed keyboard setup shortcut.
 - 0.10.0: shared moving blue/yellow calibration frame for preview and enabled OpenRGB keyboards; optional screen projection for mapped keyboards; FR/EN selection; top-level profile workspace; Studio audio shortcut; actual Windows startup-state feedback; optional local session log (100 events); corrected M55 identification and temporary OpenRGB write hold.
 
+- 0.10.1: responsive Studio layout, improved SDK controller enumeration and list-change recovery, managed rescans, independent zone toggles, M55 reservation by name/USB identity, and expanded vendor conflict diagnostics.
+
 ## Open issues / current evidence
 
 | Priority | Issue and next check |
 | --- | --- |
-| Critical | Corsair M55 right-click failure reported; cause unconfirmed. Candidate blocks OpenRGB frame and single-shot writes for this family. Discovery is still delegated to OpenRGB. Keep input integrity and the hold until safe Windows investigation proves the cause/resolution. |
-| High | Physical blue/yellow frame previously missing or stale, Screen output sometimes returning only after restart. Candidate fix verified with mocked hardware; validate on a real full-size keyboard and after leaving calibration, minimizing and restarting. |
-| High | GPU/motherboard reported visible in standalone OpenRGB but absent in LumaCircuit on another configuration. Compare the same hardware using external SDK vs managed engine, including controller inventory, modes and zones. Do not assume broader hardware coverage is already validated. |
+| Critical | Corsair M55 right-click failure reported locally and upstream (OpenRGB #3810); cause unconfirmed. Candidate blocks OpenRGB frame and single-shot writes for this family. Discovery is still delegated to OpenRGB. Keep input integrity and the hold until safe Windows investigation proves the cause/resolution. |
+| High | Physical blue/yellow frame previously missing or stale, Screen output sometimes returning only after restart. 0.10.0 reported working; continue routine regression checks. |
+| High | GPU and motherboard detection on a second PC reported OK in 0.10.1. Physical zone toggling remains untested; broader device coverage still requires hardware validation. |
 | Medium | Verify startup confirmation, session/profile restoration, independent playback and screen capture on Windows, including audio/capture source changes and USB reconnection. Check French coverage for remaining technical labels and accessibility in both views. |
 
 Past user confirmations include stable Pyro animation up to 25 FPS, Harpoon/GPU detection, multi-display capture, background operation and profile retention on earlier builds. These do not replace candidate regression testing. Preserve G HUB headset/audio coexistence and confirmed behavior.
 
-## Latest test evidence (0.10.0, 2027-01-01)
+## Latest test evidence (0.10.1, 2027-01-01)
 
-- Production build succeeded; Node suite: 98 passed, 0 failed.
-- Python UI checks passed: tests/ui0100.py, tests/capture098.py, tests/ui099.py. Covered simulated RGB frame delivery, M55 reservation, Studio playback, profile placement, startup feedback, French, capture retry and corrupted calibration recovery.
-- Windows x64 unsigned NSIS installer contents, CRC and embedded app/native executables verified against the build.
-- Physical Windows hardware and installer acceptance for this candidate are pending. Documentation-only workflow changes do not rerun application tests.
+- Production build succeeded; Node suite: 104 passed, 0 failed.
+- UI and capture checks passed: tests/ui0101.py, tests/capture098.py, tests/ui099.py. Simulated zone switching, rescan, recovery, three viewport widths, capture and playback checks. SDK idle notification verified with a simulated TCP server.
+- Unsigned Windows x64 NSIS installer contents, CRC and embedded executable verification passed. Installer SHA-256: `a6d9a708503c2d2eb38d6a48966a38e4a4651e7d140ac61772d93c33c99e0f6d`.
+- Maintainer-reported physical Windows checks: Studio display and scrolling OK; keyboard, mouse, GPU detection OK; keyboard reconnection after unplug OK; Windows startup with G HUB active OK; GPU and motherboard detection on second PC OK.
+- Individual RGB-zone activation/deactivation: not tested on physical hardware. M55 right-click resolution not established; keep RGB safety hold. No new release published.
 
 ## Next tasks
 
-1. Validate candidate keyboard frame, screen recovery, Audio/Studio, language, startup feedback and profile migration on Windows.
-2. Investigate M55 input integrity and GPU/motherboard enumeration using safe diagnostics. Exercise zones and additional device families supported by OpenRGB.
-3. Fix regressions incrementally, rerun targeted and release regression tests, verify installation/update integrity and obtain maintainer approval before publishing a new application version.
+1. Verify zone switching on a device with multiple exposed RGB zones. Keep other zones active and verify restoration.
+2. Obtain maintainer release approval and preserve confirmed behavior. Continue investigation of the M55 without lifting its hold prematurely.
+3. Prepare 0.10.2 performance work: baseline CPU/RAM, frame cadence, background cost and capture/preview overhead; optimize incrementally and verify regressions on Windows.
