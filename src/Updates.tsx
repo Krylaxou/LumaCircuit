@@ -18,7 +18,7 @@ export const Updates=memo(function Updates(){
    const data=await api.checkUpdates()
    report(data);localStorage.setItem(last,String(Date.now()))
    if(data.status==='available')localStorage.removeItem(last)
-  }catch{warn('Vérification impossible. Vérifie ta connexion et réessaie plus tard.')}
+  }catch{warn('Check your connection and try again later.')}
   finally{setPhase('idle')}
  }
  useEffect(()=>api?.onUpdateProgress?.(advance),[api])
@@ -33,28 +33,28 @@ export const Updates=memo(function Updates(){
   if(!result?.version||!api?.downloadUpdate||busy)return
   setPhase('downloading');advance(0);warn('')
   try{await api.downloadUpdate(result.version);setPhase('ready')}
-  catch{warn('Téléchargement interrompu ou fichier non conforme. Vérifie à nouveau la version.');setPhase('idle')}
+  catch{warn('Disrupted download or non-compliant file. Checks the version again.');setPhase('idle')}
  }
  return <>
- <button className="nav-item" onClick={()=>modal.current?.showModal()}><ArrowDownToLine size={19}/>Mises à jour{result?.status==='available'&&<b className="update-dot" aria-label="Nouvelle version">●</b>}</button>
+ <button className="nav-item" onClick={()=>modal.current?.showModal()}><ArrowDownToLine size={19}/>Updates{result?.status==='available'&&<b className="update-dot" aria-label="New version">●</b>}</button>
  <dialog className="update97" ref={modal} aria-labelledby="update-title">
-  <div className="update-head"><h2 id="update-title">Mises à jour</h2><button className="icon-btn" onClick={()=>modal.current?.close()} aria-label="Fermer les mises à jour"><X size={20}/></button></div>
-  <div className="update-id"><img src="./lumacircuit.png" width="50" height="50" alt=""/><div><strong>LumaCircuit {api?.appVersion||'0.9.7'}</strong><small>Windows 64 bits · versions stables</small></div></div>
+  <div className="update-head"><h2 id="update-title">Updates</h2><button className="icon-btn" onClick={()=>modal.current?.close()} aria-label="Close Updates"><X size={20}/></button></div>
+  <div className="update-id"><img src="./lumacircuit.png" width="50" height="50" alt=""/><div><strong>LumaCircuit {api?.appVersion||'0.10.1'}</strong><small>Windows 64 bits · stable versions</small></div></div>
   <div role="status" className="update-result">
-   {phase==='checking'?'Recherche en cours…':phase==='downloading'?<>Téléchargement · {progress} %<progress max="100" value={progress}/></>:phase==='ready'?<><strong>Fichier vérifié et prêt</strong><p>Quitte LumaCircuit depuis son icône près de l’horloge, puis ouvre l’installateur sélectionné dans Téléchargements. Tes profils et le calibrage restent sur le PC.</p></>:error||(
-     result?.status==='current'?'Tu disposes de la dernière version stable ou d’une version plus récente.':
-     result?.status==='unpublished'?'Aucune version publique disponible pour le moment. Tu peux continuer à utiliser cette version.':
-     result?.status==='available'?<><strong>Version {result.version} disponible</strong><p>L’installateur ({Math.ceil((result.size||0)/1e6)} Mo) sera enregistré dans Téléchargements.</p></>:
-     'Recherche la dernière version publiée sur GitHub. Tu choisis quand la télécharger.')}
+   {phase==='checking'?'Search in progress...':phase==='downloading'?<>Downloading · {progress} %<progress max="100" value={progress}/></>:phase==='ready'?<><strong>Checked and ready file</strong><p>Leaves LumaCircuit from its icon near the clock, then opens the selected installer in Downloads. Your profiles and calibration remain on the PC.</p></>:error||(
+     result?.status==='current'?'You have the latest stable version or a newer version.':
+     result?.status==='unpublished'?'No public version available at the moment. You can continue to use this version.':
+     result?.status==='available'?<><strong>Version {result.version} available</strong><p>Installer ({Math.ceil((result.size||0)/1e6)} Mo) will be saved in Downloads.</p></>:
+     'Find the latest version published on GitHub. You choose when to download it.')}
   </div>
   <div className="out-buttons">
-  {phase==='ready'?<button className="primary-btn" onClick={()=>void api?.showUpdate?.()}>Afficher le fichier</button>:<>
-   <button className={result?.status==='available'?'secondary-btn':'primary-btn'} disabled={busy||!api?.checkUpdates} onClick={check}><RefreshCw size={17}/> Vérifier maintenant</button>
-   {result?.status==='available'&&!error&&<button className="primary-btn" disabled={busy} onClick={download}>Télécharger la mise à jour</button>}
+  {phase==='ready'?<button className="primary-btn" onClick={()=>void api?.showUpdate?.()}>Show File</button>:<>
+   <button className={result?.status==='available'?'secondary-btn':'primary-btn'} disabled={busy||!api?.checkUpdates} onClick={check}><RefreshCw size={17}/> Check now</button>
+   {result?.status==='available'&&!error&&<button className="primary-btn" disabled={busy} onClick={download}>Download Update</button>}
   </>}
   </div>
-  <label><input type="checkbox" checked={auto} onChange={e=>{setAuto(e.target.checked);localStorage.setItem(pref,e.target.checked?'yes':'no')}}/> Vérifier automatiquement chaque jour</label>
-  <small>La vérification contacte GitHub sans envoyer tes profils ni la liste des appareils. Aucun téléchargement automatique.</small>
-  <small className="update-security"><ShieldCheck size={18}/> L’empreinte SHA-256 est comparée à celle de GitHub. Cette vérification ne remplace pas une signature de l’éditeur.</small>
+  <label><input type="checkbox" checked={auto} onChange={e=>{setAuto(e.target.checked);localStorage.setItem(pref,e.target.checked?'yes':'no')}}/> Automatically check every day</label>
+  <small>The check contacts GitHub without sending your profiles or the list of devices. No automatic download.</small>
+  <small className="update-security"><ShieldCheck size={18}/> The SHA-256 footprint is compared to GitHub’s. This check does not replace a publisher’s signature.</small>
  </dialog></>
 })

@@ -44,7 +44,7 @@ function attachPulse(win,ipc,valid,executable,launch=spawn){
  }
  function reset(){enabled=false;stop()}
  ipc.handle('pulse:enable',(e,value)=>{
-  if(!valid(e)||(typeof value!=='boolean'&&value!=='led-mask'))throw Error('Requête invalide')
+  if(!valid(e)||(typeof value!=='boolean'&&value!=='led-mask'))throw Error('Invalid request')
   if(spatial!==(value==='led-mask'))stop()
   spatial=value==='led-mask';failed=false;enabled=!!value;reconcile()
  })

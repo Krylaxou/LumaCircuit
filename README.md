@@ -18,6 +18,14 @@
 
 ---
 
+## Version 0.10.1 — important compatibility information
+
+- The first-time setup wizard installs or reuses the supported OpenRGB engine. The Windows installer is the recommended download. Portable assets may be available for older releases.
+- This release adds French/English language selection, Windows playback capture, a profile workspace, improved visual keyboard alignment, device reconnection and zone controls.
+- **Corsair M55 RGB Pro:** an [upstream OpenRGB issue](https://gitlab.com/CalcProgrammer1/OpenRGB/-/issues/3810) can affect right-click input. LumaCircuit blocks lighting writes to this family, but OpenRGB discovery itself has not been proven safe. Keep the LumaCircuit managed RGB engine and OpenRGB stopped while an affected M55 is connected; use iCUE alone for this mouse. If input is affected, stop the RGB engines and reconnect the mouse. Do not remove the safety hold.
+- **TECURS KB510:** PC-controlled RGB compatibility is not verified. Use the keyboard's built-in lighting controls for now. Report its actual USB hardware ID and whether OpenRGB detects it, rather than assuming a driver based on its name.
+- Device category support depends on the exact controller and the OpenRGB backend; physical zone switching has not yet been validated by the maintainer.
+
 ## Discover LumaCircuit
 
 Your computer is more than a machine. It is your personal space, your creative environment, and your gaming setup.

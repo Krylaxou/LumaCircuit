@@ -21,7 +21,7 @@ function Visual({name,pixels,kind}:{name:string,pixels:Pixel[],kind?:string}){
  const c=category(name,kind),color=rgb(pixels[0]||off),dots=pixels.length<=128?pixels:Array.from({length:128},(_,i)=>pixels[Math.round(i*(pixels.length-1)/127)])
  const Icon=c==='mouse'?Mouse:c==='gpu'||c==='motherboard'?Cpu:c==='keyboard'?Keyboard:c==='fan'?Fan:c==='ram'?MemoryStick:c==='monitor'?Monitor:Lightbulb
  return <div className={'device-visual '+c} style={{color}}><Icon size={34} strokeWidth={1.6}/>{c==='mouse'&&<i className="mouse-logo" style={{background:color,boxShadow:'0 0 12px '+color}}/>}
- {c==='fan'&&dots.length>1?<svg width="66" height="66" viewBox="0 0 64 64" aria-label="Anneau de LED">{dots.map((p,i)=>{const a=i*2*Math.PI/dots.length;return <circle key={i} cx={32+26*Math.sin(a)} cy={32-26*Math.cos(a)} r={Math.min(5,75/dots.length)} fill={rgb(p)}/>})}</svg>:<div className="device-leds">{dots.length?dots.map((p,i)=><i key={i} style={{background:rgb(p),boxShadow:'0 0 5px '+rgb(p)}}/>):<i className="empty-led"/>}</div>}</div>
+ {c==='fan'&&dots.length>1?<svg width="66" height="66" viewBox="0 0 64 64" aria-label="LED ring">{dots.map((p,i)=>{const a=i*2*Math.PI/dots.length;return <circle key={i} cx={32+26*Math.sin(a)} cy={32-26*Math.cos(a)} r={Math.min(5,75/dots.length)} fill={rgb(p)}/>})}</svg>:<div className="device-leds">{dots.length?dots.map((p,i)=><i key={i} style={{background:rgb(p),boxShadow:'0 0 5px '+rgb(p)}}/>):<i className="empty-led"/>}</div>}</div>
 }
 export function DevicePreview({state,grid,mouseColor}:{state:PreviewState,grid:number[][][],mouseColor?:number[]}){
  const [usb,setUsb]=useState<Usb[]>([]),[busy,setBusy]=useState(false),[note,setNote]=useState('')
@@ -36,13 +36,13 @@ export function DevicePreview({state,grid,mouseColor}:{state:PreviewState,grid:n
  const mouseSample=localStorage.getItem("lc70-signal-protocol")==="split"&&mouseColor?{red:Math.round(mouseColor[0]*state.level/100),green:Math.round(mouseColor[1]*state.level/100),blue:Math.round(mouseColor[2]*state.level/100)}:sample
  const extras=usb.filter(d=>!state.items.some(p=>p.name.toLowerCase()===d.name.toLowerCase()||(/harpoon/i.test(p.name)&&/harpoon/i.test(d.name))||(/pyro/i.test(p.name)&&/pyro/i.test(d.name))))
  return <div className="device-previews">
- <div className="panel-header"><div><h3>Aperçu des périphériques</h3><p>Trames OpenRGB envoyées · aperçu estimé pour SignalRGB</p></div><button className="secondary-btn" disabled={busy||!window.lumaCircuit?.inventory} onClick={scan} title="Actualiser les appareils USB"><RefreshCw size={15}/> {busy?'Scan…':'Actualiser USB'}</button></div>
+ <div className="panel-header"><div><h3>Overview of devices</h3><p>OpenRGB trames sent · estimated overview for SignalRGB</p></div><button className="secondary-btn" disabled={busy||!window.lumaCircuit?.inventory} onClick={scan} title="Update USB devices"><RefreshCw size={15}/> {busy?'Scan...':'Update USB'}</button></div>
  {note&&<p>{note}</p>}
  <div className="device-preview-grid">
- {state.items.map(d=><article key={d.id} className="device-preview-card"><strong>{d.name}</strong><small>{d.status} · {d.count} LED</small><Visual name={d.name} kind={d.kind} pixels={d.status==='SignalRGB · estimé'?[category(d.name)==='mouse'?mouseSample:sample]:d.pixels}/></article>)}
- {extras.map(d=><article key={d.id} className="device-preview-card"><strong>{d.name}</strong><small>{state.signal?'USB détecté · SignalRGB estimé':'USB détecté · non piloté'}</small><Visual name={d.name} kind={d.kind} pixels={state.signal?[d.kind==='mouse'?mouseSample:sample]:[]}/></article>)}
+ {state.items.map(d=><article key={d.id} className="device-preview-card"><strong>{d.name}</strong><small>{d.status} · {d.count} LED</small><Visual name={d.name} kind={d.kind} pixels={d.status==='SignalRGB · estimated'?[category(d.name)==='mouse'?mouseSample:sample]:d.pixels}/></article>)}
+ {extras.map(d=><article key={d.id} className="device-preview-card"><strong>{d.name}</strong><small>{state.signal?'USB detected · Estimated RGB signal':'USB detected · not controlled'}</small><Visual name={d.name} kind={d.kind} pixels={state.signal?[d.kind==='mouse'?mouseSample:sample]:[]}/></article>)}
  </div>
- {!state.items.length&&!extras.length&&<p>Détecte les sorties OpenRGB ou actualise l’inventaire USB.</p>}
- <small>Les modèles USB connus sont identifiés sans ouvrir leur interface RGB. Un aperçu ne confirme pas la couleur réellement reçue par le matériel.</small>
+ {!state.items.length&&!extras.length&&<p>Detects OpenRGB outputs or updates USB inventory.</p>}
+ <small>Known USB models are identified without opening their RGB interface. An overview does not confirm the actual color received by the hardware.</small>
  </div>
 }

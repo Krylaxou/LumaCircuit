@@ -42,6 +42,7 @@ def run(tool, *args):
     subprocess.run([program,*args],check=True)
 run('npm','ci')
 run('zig','cc','-target','x86_64-windows-gnu','-Os','-s','native/Pulse.c','-luser32','-o','assets/LumaPulse.exe')
+run('zig','cc','-target','x86_64-windows-gnu','-Os','-s','native/Loopback.c','-lole32','-luuid','-o','assets/LumaAudio.exe')
 run('npm','run','dist')
 exe=Path('release-public',f'LumaCircuit-Setup-{version}.exe')
 with exe.open('rb') as binary:

@@ -1,8 +1,11 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("lumaCircuit", {
+  playback:wanted=>ipcRenderer.invoke('audio:playback',wanted),
+  onBands:fn=>{const cb=(_,v)=>fn(v);ipcRenderer.on('audio:bands',cb);return ()=>ipcRenderer.removeListener('audio:bands',cb)},
+  setLanguage:lang=>ipcRenderer.invoke('app:language',lang),
   appName: "LumaCircuit",
-  appVersion: "0.9.7",
+  appVersion: "0.10.1",
   platform: process.platform,
   onWindowActive:fn=>{const notify=(_,v)=>fn(v);ipcRenderer.on('ui:visible',notify);ipcRenderer.send('ui:request');return ()=>ipcRenderer.removeListener('ui:visible',notify)},
   enablePulse:value=>ipcRenderer.invoke("pulse:enable",value),
@@ -25,7 +28,7 @@ contextBridge.exposeInMainWorld("lumaCircuit", {
   engineCancel:()=>ipcRenderer.invoke("engine:cancel"),
   engineStop:()=>ipcRenderer.invoke("engine:stop"),
   engineOpenRelease:()=>ipcRenderer.invoke("engine:open-release"),
-  scan:(port,backend)=>ipcRenderer.invoke("rgb:scan",port,backend),
+  scan:(port,backend,refresh)=>ipcRenderer.invoke("rgb:scan",port,backend,refresh),
   once:(i,grid,cfg)=>ipcRenderer.invoke('rgb:once',i,grid,cfg),
   getRgbStats:()=>ipcRenderer.invoke("rgb:stats"),
   sendFrame:(ids,grid,settings,probe,preview=true)=>ipcRenderer.invoke("rgb:frame",ids,grid,settings,probe,preview),

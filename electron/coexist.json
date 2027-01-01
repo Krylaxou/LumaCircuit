@@ -1,8 +1,8 @@
 [
- {"title":"Logitech G HUB","process":"^lghub(_agent)?[.]exe$","devices":"logitech|logi |vid[_: ]?046d","tip":"Garde G HUB pour le casque, le micro et les profils. Laisse les LED Logitech dans G HUB."},
- {"title":"SteelSeries GG","process":"^steelseries(gg|engine|prism).*?[.]exe$","devices":"steelseries|arctis|vid[_: ]?1038","tip":"Garde GG pour Sonar. Laisse les LED SteelSeries dans Prism."},
- {"title":"Audio Windows","process":"^(steelseries(sonar|audio).*|sonar|dolby(access|dax.*|atmos.*)|nahimic.*|voicemeeter.*)[.]exe$","devices":"","tip":"Conserve le son spatial et tes effets audio. Si le visualiseur reste vide, vérifie la sortie utilisée par Windows puis relance la capture."},
- {"title":"Corsair iCUE","process":"^(icue.*|corsair[ ._-]?service.*)[.]exe$","devices":"corsair|harpoon|vid[_: ]?1b1c","tip":"Garde iCUE pour le refroidissement, le son ou les macros. Laisse-lui les LED Corsair et désactive la synchronisation avec les autres marques dans iCUE."},
- {"title":"ROCCAT Swarm","process":"^(roccat.*swarm.*|swarm([ _-]?ii)?(_monitor)?)[.]exe$","devices":"roccat|pyro|vid[_: ]?1e7d","tip":"Pour utiliser le Pyro dans LumaCircuit, quitte Swarm si tes macros le permettent, puis vérifie à nouveau les conflits."},
- {"title":"Razer Synapse","process":"^razer[ _-]?(synapse|appengine).*[.]exe$","devices":"razer|vid[_: ]?1532","tip":"Conserve Synapse pour les profils et le son. Vérifie séparément Chroma et ses synchronisations intermarques."}
+ {"title":"Logitech G HUB","process":"^lghub(_agent)?[.]exe$","devices":"logitech|logi |vid[_: ]?046d","tip":"Keep G HUB for audio, microphone and profiles. Leave Logitech lighting in G HUB."},
+ {"title":"SteelSeries GG","process":"^steelseries(gg|engine|prism).*?[.]exe$","devices":"steelseries|arctis|vid[_: ]?1038","tip":"Keep GG for Sonar. Leave SteelSeries lighting in Prism."},
+ {"title":"Windows Audio","process":"^(steelseries(sonar|audio).*|sonar|dolby(access|dax.*|atmos.*)|nahimic.*|voicemeeter.*)[.]exe$","devices":"","tip":"Keep the spatial sound and your audio effects. If the viewer remains empty, check the output used by Windows and restart the capture."},
+ {"title":"Corsair iCUE","process":"^(icue.*|corsair[ ._-]?service.*)[.]exe$","devices":"corsair|harpoon|vid[_: ]?1b1c","tip":"Keep iCUE for cooling, sound or macros. Leave it Corsair LEDs and disable synchronization with other brands in iCUE."},
+ {"title":"ROCCAT Swarm","process":"^(roccat.*swarm.*|swarm([ _-]?ii)?(_monitor)?)[.]exe$","devices":"roccat|pyro|vid[_: ]?1e7d","tip":"To use the Pyro in LumaCircuit, leave Swarm if your macros allow, then check the conflicts again."},
+ {"title":"Razer Synapse","process":"^razer[ _-]?(synapse|appengine).*[.]exe$","devices":"razer|vid[_: ]?1532","tip":"Keep Synapse for profiles and sound. Check Chroma separately and its inter-brand synchronizations."}
 ]

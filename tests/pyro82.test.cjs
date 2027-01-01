@@ -26,7 +26,7 @@ async function session(){
  const win=new EventEmitter();win.isDestroyed=()=>false;win.webContents=new EventEmitter();win.webContents.mainFrame={};win.webContents.send=()=>{}
  const e={sender:win.webContents,senderFrame:win.webContents.mainFrame}
  const m={child:null,phase:'idle',async start(){this.child={pid:7};this.phase='running';return 16742},stop(){this.child=null;this.phase='idle'}}
- const fakeRequire=n=>n==='openrgb-sdk'?{Client}:n==='./mapping.cjs'?{layout:()=>[[0,0]],mapPixels:()=>{throw Error('vivid fixture should not map')}}:require(n)
+ const fakeRequire=n=>n==='openrgb-sdk'?{Client}:n==='./mapping.cjs'?{layout:()=>[[0,0]],mapPixels:()=>{throw Error('vivid fixture should not map')}}:n==='./controller-scan.cjs'?require('../electron/controller-scan.cjs'):require(n)
  const mod={exports:{}}
  vm.runInNewContext('(function(require,module){'+fs.readFileSync('electron/lighting.cjs','utf8')+'\n})',{setTimeout,clearTimeout,Date:{now:()=>mock.t}})(fakeRequire,mod)
  mod.exports.attach(win,{handle:(k,v)=>handlers[k]=v,removeHandler(){}},m)

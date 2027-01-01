@@ -19,16 +19,16 @@ SetCompressor /SOLID zlib
 Icon "../assets/lumacircuit.ico"
 !include "MUI2.nsh"
 !include "x64.nsh"
-!define MUI_WELCOMEPAGE_TITLE "Bienvenue dans LumaCircuit @VERSION@"
-!define MUI_WELCOMEPAGE_TEXT "Installation pour ton compte Windows, sans droits administrateur.$\r$\n$\r$\nSur un nouveau PC, LumaCircuit démarre avec Windows et reprend tes effets et les sorties RGB choisies. Ces options restent modifiables.$\r$\n$\r$\nDéjà installé ? Quitte LumaCircuit depuis son icône près de l’horloge. Tes profils et le calibrage sont conservés."
+!define MUI_WELCOMEPAGE_TITLE "Welcome to LumaCircuit @VERSION@"
+!define MUI_WELCOMEPAGE_TEXT "Install LumaCircuit for your Windows account. Close any running version using its tray icon. Your profiles and calibration will be preserved."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "French"
+!insertmacro MUI_LANGUAGE "English"
 Function .onInit
   §{IfNot} §{RunningX64}
-    MessageBox MB_OK "Windows 64 bits requis."
+    MessageBox MB_OK "Windows x64 is required."
     Abort
   §{EndIf}
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\LumaCircuit\@VERSION@"
@@ -37,7 +37,7 @@ Section
  verifyClosed:
  FindWindow $1 "Chrome_WidgetWin_1" "LumaCircuit"
  StrCmp $1 0 launchInstall
- MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "LumaCircuit est encore ouvert. Quitte-le depuis son icône près de l’horloge, puis clique sur Réessayer." IDRETRY verifyClosed
+ MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Quit LumaCircuit from its tray icon, then click Retry." IDRETRY verifyClosed
  Abort
  launchInstall:
  SetOutPath "$INSTDIR"

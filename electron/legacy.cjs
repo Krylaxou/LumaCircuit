@@ -6,7 +6,7 @@ function legacyGrid(frame){
  const span=frame[0][0][0]===1?22.5:18.25
  return lengths.map((n,r)=>{
   const keys=shapes[r].filter(k=>k.x<span)
-  if(frame[r].length!==keys.length+1)throw Error('Grille SignalRGB incorrecte')
+  if(frame[r].length!==keys.length+1)throw Error('Incorrect SignalRGB grid')
   const w=Array.from({length:n},(_,i)=>widths[r][i]||1),total=w.reduce((a,b)=>a+b,0)
   let x=0
   return w.map(v=>{

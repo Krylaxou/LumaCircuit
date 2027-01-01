@@ -9,7 +9,7 @@ module.exports=function send(grid){
     if(res.statusCode>=200&&res.statusCode<300)resolve()
     else reject(Error('HTTP '+res.statusCode))
   })
-  req.setTimeout(1800,()=>req.destroy(Error('Délai dépassé')))
+  req.setTimeout(1800,()=>req.destroy(Error('Time limit exceeded')))
   req.on('error',reject)
   req.end()
  })

@@ -8,6 +8,9 @@ declare global {
   type EngineStatus=HardwareEngineStatus;
   interface Window {
     lumaCircuit?: {
+      playback?(wanted:boolean):Promise<void>;
+      onBands?(fn:(v:string|number[])=>void):()=>void;
+      setLanguage?(lang:'en'|'fr'):Promise<void>;
       appName: string;
       appVersion: string;
       platform: string;
@@ -32,7 +35,7 @@ declare global {
       engineCancel?():Promise<HardwareEngineStatus>;
       engineStop?():Promise<HardwareEngineStatus>;
       engineOpenRelease?():Promise<void>;
-      scan(port:number,backend?:"external"|"managed"):Promise<{modeName:string,keepLive:boolean,directMode?:boolean,type?:number,vendor?:string,name:string,count:number,names:string[],layouts:Record<string,number[][]>}[]>;
+      scan(port:number,backend?:"external"|"managed",refresh?:boolean):Promise<import("./Align").Device[]>;
       once(i:number,grid:number[][][],cfg:unknown):Promise<string>;
       getRgbStats?():Promise<Record<number,number>>;
       sendFrame(ids:number[]|"signal",grid:number[][][],settings:unknown,probe:unknown,preview?:boolean):Promise<void|Record<number,{red:number,green:number,blue:number}[]>>;

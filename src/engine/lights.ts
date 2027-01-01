@@ -1,5 +1,5 @@
 import {mix,hslToRgb,type RGB} from './color'
-export const styles={ripple:'Ondulation',horizontal:'Horizontale',vertical:'Verticale',diagonal:'Diagonale',rain:'Pluie',pulse:'Respiration',fade:'Fondu',solid:'Fixe',rainbow:'Arc-en-ciel',fireworks:'Feu d’artifice',aurora:'Voile polaire',comets:'Comètes jumelles',tide:'Marée lumineuse'}
+export const styles={ripple:'Ripple',horizontal:'Horizontal',vertical:'Vertical',diagonal:'Diagonal',rain:'Rain',pulse:'Breathing',fade:'Found',solid:'Solid',rainbow:'Arc-en-ciel',fireworks:'Fireworks',aurora:'Polar veil',comets:'Twin Comets',tide:'Light tide'}
 export type Style=keyof typeof styles
 export type Hit={x:number,y:number,time:number}
 const dark={r:0,g:0,b:0}

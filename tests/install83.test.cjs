@@ -47,11 +47,11 @@ test('invalid fallback hash and duplicate target are refused; no final archive r
  await assert.rejects(downloadArchive(dest,new AbortController().signal,()=>{},()=>{},{expected:'0'.repeat(64),delay:async()=>{},fetch:async(url,file)=>fs.copyFile(url===RELEASE_URL?f.inner:f.pack,file)}),/SHA-256/)
  assert.equal(await fs.stat(dest).catch(()=>null),null)
  const duplicate=path.join(f.root,'duplicate.nupkg');await zip(duplicate,[[INNER,f.bytes],[INNER.toLowerCase(),f.bytes]])
- await assert.rejects(extractFallback(duplicate,dest,new AbortController().signal),/ambiguë/)
+ await assert.rejects(extractFallback(duplicate,dest,new AbortController().signal),/Ambiguous/)
 })
 test('cancellation stops retry and fallback',async t=>{
  const f=await fixture(t),dest=path.join(f.root,'out.zip'),a=new AbortController();let calls=0
- await assert.rejects(downloadArchive(dest,a.signal,()=>{},()=>{},{delay:async()=>{},fetch:async()=>{calls++;a.abort();throw Error('cancelled')}}),/annulé/)
+ await assert.rejects(downloadArchive(dest,a.signal,()=>{},()=>{},{delay:async()=>{},fetch:async()=>{calls++;a.abort();throw Error('cancelled')}}),/Cancelled/)
  assert.equal(calls,1);assert.equal(await fs.stat(dest).catch(()=>null),null)
 })
 test('new imports reject a mismatching known hash before extraction; verified repair preserves prior engine and config on failure',async t=>{
@@ -62,7 +62,7 @@ test('new imports reject a mismatching known hash before extraction; verified re
  assert.equal((await m.install(f.inner)).verified,true)
  const config=path.join(base,'openrgb-config-1.0');await fs.mkdir(config);await fs.writeFile(path.join(config,'keep'),'ok')
  const exe=await m.verifiedExe();await fs.appendFile(exe,'damage')
- await assert.rejects(m.install(tampered,true),/SHA-256/);assert.ok(m.status().installed);await assert.rejects(m.verifiedExe(),/modifié/)
+ await assert.rejects(m.install(tampered,true),/SHA-256/);assert.ok(m.status().installed);await assert.rejects(m.verifiedExe(),/modified/)
  await m.install(f.inner,true);assert.equal(await fs.readFile(path.join(config,'keep'),'utf8'),'ok');assert.equal(await m.verifiedExe(),exe)
  assert.ok((await fs.readdir(base)).every(n=>!n.startsWith('stage-')))
 })

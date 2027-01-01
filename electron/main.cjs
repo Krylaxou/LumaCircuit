@@ -14,13 +14,25 @@ let selectedCaptureSourceId = null;
 let tray=null,mainWindow=null,quitting=false;
 const valid=e=>mainWindow&&!mainWindow.isDestroyed()&&e.sender===mainWindow.webContents&&e.senderFrame===mainWindow.webContents.mainFrame
 const loginOptions=()=>({path:process.execPath,args:["--background"],name:"LumaCircuit"})
-const startupState=()=>process.platform==="win32"&&app.isPackaged?app.getLoginItemSettings(loginOptions()).openAtLogin:false
+const startupState=()=>{
+ if(process.platform!=="win32"||!app.isPackaged)return false
+ const state=app.getLoginItemSettings(loginOptions())
+ const item=state.launchItems?.find(i=>i.name==="LumaCircuit"&&i.path?.toLowerCase()===process.execPath.toLowerCase()&&i.args?.includes('--background'))
+ return item?item.enabled===true:state.openAtLogin
+}
 function setStartup(value){if(process.platform!=="win32"||!app.isPackaged)return false;app.setLoginItemSettings({...loginOptions(),openAtLogin:value});return startupState()}
+require('./playback.cjs').attachPlayback({app,ipcMain,valid})
 require('./updates.cjs').attach({app,ipcMain,shell,valid})
+let trayLanguage='en'
+function refreshTray(){
+ const fr=trayLanguage==='fr'
+ tray?.setContextMenu(Menu.buildFromTemplate([{label:fr?'Ouvrir LumaCircuit':'Open LumaCircuit',click:showWindow},{label:fr?'Masquer':'Hide',click:()=>mainWindow?.hide()},{type:'separator'},{label:fr?'Quitter LumaCircuit':'Quit LumaCircuit',click:()=>app.quit()}]))
+}
+ipcMain.handle('app:language',(e,lang)=>{if(valid(e)&&['en','fr'].includes(lang)){trayLanguage=lang;refreshTray()}})
 function showWindow(){if(mainWindow){mainWindow.show();if(mainWindow.isMinimized())mainWindow.restore();mainWindow.focus()}}
 let metricsAt=0,metricsCache=null;
 ipcMain.handle("app:metrics",e=>{
-  if(!valid(e))throw Error("Fenêtre inconnue");
+  if(!valid(e))throw Error("Unknown window");
   const now=Date.now();
   if(!metricsCache||now-metricsAt>=750){
     metricsCache=require("./performance.cjs").aggregateMetrics(app.getAppMetrics());
@@ -28,30 +40,30 @@ ipcMain.handle("app:metrics",e=>{
   }
   return metricsCache;
 });
-ipcMain.handle("app:startup",e=>{if(!valid(e))throw Error("Fenêtre inconnue");return startupState()})
-ipcMain.handle("app:set-startup",(e,value)=>{if(!valid(e)||typeof value!=="boolean")throw Error("Requête invalide");return setStartup(value)})
+ipcMain.handle("app:startup",e=>{if(!valid(e))throw Error("Unknown window");return startupState()})
+ipcMain.handle("app:set-startup",(e,value)=>{if(!valid(e)||typeof value!=="boolean")throw Error("Invalid request");return setStartup(value)})
 ipcMain.handle("app:hide",e=>{if(valid(e))mainWindow.hide()})
 ipcMain.handle("app:quit",e=>{if(valid(e))app.quit()})
-ipcMain.handle("screen:cursor",e=>{if(!valid(e))throw Error("Fenêtre inconnue");return String(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id)})
-ipcMain.handle("engine:status",e=>{if(!valid(e))throw Error("Fenêtre inconnue");return managedEngine.status()})
-ipcMain.handle("engine:diagnose",e=>{if(!valid(e))throw Error("Fenêtre inconnue");return managedEngine.diagnose()})
+ipcMain.handle("screen:cursor",e=>{if(!valid(e))throw Error("Unknown window");return String(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id)})
+ipcMain.handle("engine:status",e=>{if(!valid(e))throw Error("Unknown window");return managedEngine.status()})
+ipcMain.handle("engine:diagnose",e=>{if(!valid(e))throw Error("Unknown window");return managedEngine.diagnose()})
 ipcMain.handle("engine:install",async(e,source,repair=false)=>{
-  if(!valid(e)||!["download","import"].includes(source)||typeof repair!=="boolean")throw Error("Requête invalide");
+  if(!valid(e)||!["download","import"].includes(source)||typeof repair!=="boolean")throw Error("Invalid request");
   if(source==="download")return managedEngine.install(null,repair)
-  const result=await dialog.showOpenDialog(mainWindow,{title:"Sélectionner le ZIP portable officiel OpenRGB Windows x64",properties:["openFile"],filters:[{name:"Archive ZIP",extensions:["zip"]}]})
+  const result=await dialog.showOpenDialog(mainWindow,{title:"Select the official OpenRGB Windows x64 portable ZIP",properties:["openFile"],filters:[{name:"ZIP Archive",extensions:["zip"]}]})
   if(result.canceled||!result.filePaths.length)return managedEngine.status()
-  const approval=await dialog.showMessageBox(mainWindow,{type:"warning",title:"Importer un programme externe",message:"Importe uniquement le ZIP portable Windows x64 d’OpenRGB 1.0 téléchargé depuis openrgb.org.",detail:"Le ZIP doit correspondre exactement à l’empreinte SHA-256 connue de Scoop et Chocolatey ; ce n’est pas une signature de l’éditeur. Aucun lancement n’aura lieu pendant l’importation.",buttons:["Annuler","Importer ce ZIP"],defaultId:0,cancelId:0})
+  const approval=await dialog.showMessageBox(mainWindow,{type:"warning",title:"Import an external program",message:"Only imports the Windows x64 d的OpenRGB 1.0 portable ZIP downloaded from openrgb.org.",detail:"The ZIP must correspond exactly to the known SHA-256 footprint of Scoop and Chocolatey; this is not a signature of the publisher. No launch will take place during the import.",buttons:["Cancel","Import this ZIP"],defaultId:0,cancelId:0})
   if(approval.response!==1)return managedEngine.status()
   return managedEngine.install(result.filePaths[0],repair)
 })
-ipcMain.handle("engine:cancel",e=>{if(!valid(e))throw Error("Fenêtre inconnue");return managedEngine.cancelInstall()})
-ipcMain.handle("engine:stop",e=>{if(!valid(e))throw Error("Fenêtre inconnue");return managedEngine.stop()})
-ipcMain.handle("engine:open-release",e=>{if(!valid(e))throw Error("Fenêtre inconnue");return shell.openExternal(require("./managed-engine.cjs").RELEASE_PAGE)})
+ipcMain.handle("engine:cancel",e=>{if(!valid(e))throw Error("Unknown window");return managedEngine.cancelInstall()})
+ipcMain.handle("engine:stop",e=>{if(!valid(e))throw Error("Unknown window");return managedEngine.stop()})
+ipcMain.handle("engine:open-release",e=>{if(!valid(e))throw Error("Unknown window");return shell.openExternal(require("./managed-engine.cjs").RELEASE_PAGE)})
 app.on("before-quit",()=>{quitting=true;managedEngine.shutdown();tray?.destroy();tray=null})
 
 
 ipcMain.handle("capture:list-sources", async (e) => {
-  if(!valid(e))throw Error("Fenêtre inconnue");
+  if(!valid(e))throw Error("Unknown window");
   const sources = await desktopCapturer.getSources({
     types: ["screen", "window"],
     thumbnailSize: { width: 360, height: 202 },
@@ -122,10 +134,10 @@ app.whenReady().then(() => {
   createWindow();
   try{
     tray=new Tray(nativeImage.createFromPath(path.join(__dirname,"tray.png")))
-    tray.setToolTip("LumaCircuit · éclairage RGB")
-    tray.setContextMenu(Menu.buildFromTemplate([{label:"Ouvrir LumaCircuit",click:showWindow},{label:"Masquer",click:()=>mainWindow?.hide()},{type:"separator"},{label:"Quitter LumaCircuit",click:()=>app.quit()}]))
+    tray.setToolTip("LumaCircuit · RGB lighting")
+    refreshTray()
     tray.on("double-click",showWindow);tray.on("click",showWindow)
-  }catch(e){console.warn("Tray indisponible",e);showWindow()}
+  }catch(e){console.warn("Tray unavailable",e);showWindow()}
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

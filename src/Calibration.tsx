@@ -16,7 +16,7 @@ export function moveRect(src:Rect,handle:Handle,dx:number,dy:number):Rect{
  // starting rectangle into the editable area before applying a delta.
  const w=clamp(src.w,20,100),h=clamp(src.h,20,100)
  const x=clamp(src.x,0,100-w),y=clamp(src.y,0,100-h)
- if(handle==='move')return {x:clamp(x+dx,0,100-w),y:clamp(y+dy,0,100-h),w,h}
+ if(handle==='move')return {x:clamp(src.x+dx,(100-w)/2-50,(100-w)/2+50),y:clamp(src.y+dy,(100-h)/2-50,(100-h)/2+50),w,h}
  let l=x,r=x+w,t=y,b=y+h
  if(handle.includes('w'))l=clamp(l+dx,0,r-20)
  if(handle.includes('e'))r=clamp(r+dx,l+20,100)
@@ -25,7 +25,7 @@ export function moveRect(src:Rect,handle:Handle,dx:number,dy:number):Rect{
  return {x:l,y:t,w:r-l,h:b-t}
 }
 const handles:Handle[]=['nw','n','ne','e','se','s','sw','w']
-const names:Record<Handle,string>={move:'Déplacer le cadre',nw:'Coin haut gauche',n:'Bord haut',ne:'Coin haut droit',e:'Bord droit',se:'Coin bas droit',s:'Bord bas',sw:'Coin bas gauche',w:'Bord gauche'}
+const names:Record<Handle,string>={move:'Move Frame',nw:'Top left corner',n:'Top edge',ne:'Top right corner',e:'Right side',se:'Low-right corner',s:'Downside',sw:'Left bottom corner',w:'Left side'}
 export function Calibration({fit,set,spot,pick,signalActive}:{fit:Fit,set:(f:Fit)=>void,spot:string,pick:(v:string)=>void,signalActive:boolean}){
  const stage=useRef<HTMLDivElement>(null)
  const drag=useRef<{id:number,h:Handle,x:number,y:number,rect:Rect,fit:Fit,width:number,height:number}|null>(null)
@@ -34,8 +34,9 @@ export function Calibration({fit,set,spot,pick,signalActive}:{fit:Fit,set:(f:Fit
   if(e.button!==0||!stage.current)return
   e.preventDefault();e.stopPropagation()
   const b=stage.current.getBoundingClientRect()
+  if(!b.width||!b.height)return
   drag.current={id:e.pointerId,h,x:e.clientX,y:e.clientY,rect:r,fit,width:b.width,height:b.height}
-  e.currentTarget.setPointerCapture(e.pointerId)
+  try{e.currentTarget.setPointerCapture(e.pointerId)}catch{drag.current=null;return}
   if(spot!=='__frame__'&&spot!=='__rect__')pick('__frame__')
  }
  function move(e:PointerEvent<HTMLElement>){
@@ -51,23 +52,23 @@ export function Calibration({fit,set,spot,pick,signalActive}:{fit:Fit,set:(f:Fit
   set(toFit(fit,moveRect(r,h,d[0]*k,d[1]*k)))
  }
  const handlers=(h:Handle)=>({onPointerDown:(e:PointerEvent<HTMLElement>)=>start(e,h),onPointerMove:move,onPointerUp:stop,onPointerCancel:stop,onLostPointerCapture:stop,onKeyDown:(e:KeyboardEvent<HTMLElement>)=>keyboard(e,h)})
- return <section className="calibration-visual" aria-label="Calibrage visuel du clavier">
-  <header><div><h4>Alignement visuel</h4><p>Le même cadre apparaît dans le canevas de SignalRGB.</p></div><span className={signalActive?'cal-live':'cal-off'}>{signalActive?'SignalRGB actif':'Envoi SignalRGB arrêté'}</span></header>
-  {!signalActive&&<button className="secondary-btn" onClick={()=>document.getElementById('devices')?.scrollIntoView()}>Activer l’envoi dans Sortie physique</button>}
+ return <section className="calibration-visual" aria-label="Visual calibration of the keyboard">
+  <header><div><h4>Visual alignment</h4><p>Blue marks the selected area. Yellow marks its edge. Drag the middle to move it, or drag a handle to resize it.</p></div><span className={signalActive?'cal-live':'cal-off'}>{signalActive?'Active signalRGB':'Send SignalRGB stopped'}</span></header>
+  {!signalActive&&<button className="secondary-btn" onClick={()=>document.getElementById('devices')?.scrollIntoView()}>Enable shipping in Physical output</button>}
   <div className="cal-viewtabs">
-   <button type="button" aria-pressed={spot==='__frame__'} onClick={()=>pick('__frame__')}>Cadre surligneur</button>
-   <button type="button" aria-pressed={spot==='__rect__'} onClick={()=>pick('__rect__')}>Rectangle plein</button>
-   <button type="button" aria-pressed={spot!=='__frame__'&&spot!=='__rect__'} onClick={()=>pick('Numpad5')}>Repère par touche</button>
+   <button type="button" aria-pressed={spot==='__frame__'} onClick={()=>pick('__frame__')}>Frame outline</button>
+   <button type="button" aria-pressed={spot==='__rect__'} onClick={()=>pick('__rect__')}>Full rectangle</button>
+   <button type="button" aria-pressed={spot!=='__frame__'&&spot!=='__rect__'} onClick={()=>pick('Numpad5')}>Test individual keys</button>
   </div>
   <div ref={stage} className="cal-stage" data-testid="calibration-stage">
-   <span className="cal-axis top">HAUT</span><span className="cal-axis bottom">BAS</span>
-   <span className="cal-axis left">G</span><span className="cal-axis right">D</span>
+   <span className="cal-axis top">TOP</span><span className="cal-axis bottom">BOTTOM</span>
+   <span className="cal-axis left">L</span><span className="cal-axis right">R</span>
    <div className={'cal-rect '+(spot==='__rect__'?'filled':'')} data-testid="calibration-rect" style={{left:r.x+'%',top:r.y+'%',width:r.w+'%',height:r.h+'%'}}>
-    <button className="cal-drag" aria-label={names.move} title="Glisser pour déplacer le cadre" {...handlers('move')}><Move size={26}/><span>Déplacer</span></button>
+    <button className="cal-drag" aria-label={names.move} title="Slide to move the frame" {...handlers('move')}><Move size={26}/><span>Move</span></button>
     {handles.map(h=><button type="button" key={h} className={'cal-handle '+h} aria-label={names[h]} title={names[h]} {...handlers(h)}/>)}
    </div>
   </div>
-  <div className="cal-dimensions"><strong>{fit.sx} × {fit.sy} %</strong><span>X {fit.dx} % · Y {fit.dy} %</span></div>
-  <p className="cal-hint"><MousePointer2 size={16}/> Glisse le centre pour déplacer. Tire les poignées blanches pour redimensionner. Flèches du clavier : 1 %, Maj + flèches : 5 %.</p>
+  <div className="cal-dimensions"><strong>{fit.sx} × {fit.sy} %</strong><span>X {fit.dx}% · Y {fit.dy}%</span></div>
+  <p className="cal-hint"><MousePointer2 size={16}/> Slide the center to move. Pull the white handles to resize. Keyboard arrows: 1%, Shift + arrows: 5%.</p>
  </section>
 }

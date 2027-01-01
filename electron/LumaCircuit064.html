@@ -24,7 +24,7 @@ function onCanvasApiEvent(ev){
  if(marker===3){
   var x0=Math.round(left),y0=Math.round(top),w=Math.round(320*sx),h=Math.round(200*sy),b=5;
   ctx.fillStyle="#000000";ctx.fillRect(0,0,320,200);
-  ctx.fillStyle="#003d39";ctx.fillRect(x0,y0,w,h);
+  ctx.fillStyle="#0051d6";ctx.fillRect(x0,y0,w,h);
   ctx.fillStyle="#ffed00";ctx.fillRect(x0,y0,w,b);ctx.fillRect(x0,y0+h-b,w,b);ctx.fillRect(x0,y0,b,h);ctx.fillRect(x0+w-b,y0,b,h);
   ctx.fillStyle="#ffffff";
   [[x0,y0],[x0+w-9,y0],[x0,y0+h-9],[x0+w-9,y0+h-9]].forEach(function(pt){ctx.fillRect(pt[0],pt[1],9,9)});

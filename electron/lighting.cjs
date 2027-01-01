@@ -2,8 +2,9 @@ function validGrid(grid){return !(!Array.isArray(grid)||grid.length!==6||grid.so
         row.some(p=>!Array.isArray(p)||p.length!==3||p.some(x=>!Number.isInteger(x)||x<0||x>255))))}
 const {Client}=require('openrgb-sdk')
 const {layout,mapPixels,analyze}=require('./mapping.cjs')
+const {enumerate,observeDeviceList,m55SafetyHold,describeController,sameController}=require('./controller-scan.cjs')
 function capability(d){
- const m=d.modes?.[d.activeMode], modeName=m?.name||'Inconnu'
+ const m=d.modes?.[d.activeMode], modeName=m?.name||'Unknown'
  const keepLive=!!m&&!(m.flags&512)&&(/^(direct|custom)$/i.test(modeName)||(/^static$/i.test(modeName)&&(m.flags&256)!==0&&(m.flags&32)!==0))
  const directMode=!!d.modes?.some(m=>/^(direct|custom)$/i.test(m.name)&&!(m.flags&512))
  return {modeName,keepLive,directMode,type:d.type,vendor:d.vendor||""}
@@ -26,7 +27,7 @@ function zoneLayout(d){
  for(const z of zones){
   if(!Number.isSafeInteger(z.ledsCount)||z.ledsCount<0||start+z.ledsCount>count)return []
   if(!z.ledsCount)continue
-  result.push({name:z.name||"Zone "+(result.length+1),start,count:z.ledsCount})
+  result.push({name:z.name||"Area "+(result.length+1),start,count:z.ledsCount})
   start+=z.ledsCount
  }
  return start===count?result:[]
@@ -40,7 +41,7 @@ function outputPixels(device,grid,cfg={},probe=-1){
   const opt=cfg.zones?.[index]
   const valid=opt&&opt.name===z.name&&opt.count===z.count&&opt.start===z.start
   if(!identify&&!valid)continue
-  const factor=Number.isFinite(opt?.level)?Math.min(100,Math.max(0,opt.level))/100:1
+  const factor=valid&&opt.disabled?0:valid&&Number.isFinite(opt.level)?Math.min(100,Math.max(0,opt.level))/100:1
   const fixed=valid&&/^#[a-f0-9]{6}$/i.test(opt.color||'')?parseInt(opt.color.slice(1),16):null
   const master=Number.isFinite(cfg.level)?Math.min(100,Math.max(0,cfg.level))/100:1
   for(let n=0;n<z.count;n++){
@@ -49,7 +50,7 @@ function outputPixels(device,grid,cfg={},probe=-1){
    const p=fixed===null?pixels[j]:{red:(fixed>>16)*master,green:((fixed>>8)&255)*master,blue:(fixed&255)*master}
    pixels[j]={red:Math.round(p.red*factor),green:Math.round(p.green*factor),blue:Math.round(p.blue*factor)}
   }
-  if(!identify&&opt.reverse){const rev=pixels.slice(z.start,z.start+z.count).reverse();rev.forEach((v,n)=>pixels[z.start+n]=v)}
+  if(!identify&&valid&&opt.reverse){const rev=pixels.slice(z.start,z.start+z.count).reverse();rev.forEach((v,n)=>pixels[z.start+n]=v)}
  }
  return pixels
 }
@@ -124,58 +125,80 @@ function basePixels(device,grid,cfg={},probe=-1){
 }
 function attach(win,ipc,managed){
   const last=new Map(),lastSent=new Map(),sendTimes=new Map()
-  let client,devices=[],enabled=new Set(),backend="external",scanning=false
+  let client,devices=[],enabled=new Set(),backend="external",scanning=false,monitor=null
   const valid=e=>!win.isDestroyed()&&e.sender===win.webContents&&e.senderFrame===win.webContents.mainFrame
   function close(){
     const old=client
+    if(monitor)clearInterval(monitor);monitor=null
     client=null
     enabled.clear();last.clear();lastSent.clear();sendTimes.clear()
     devices=[]
-    try{old?.disconnect()}catch{/* already closed by SDK */}
+    try{old?.disconnect();old?.socket?.destroy?.()}catch{/* already closed by SDK */}
   }
   win.on('closed',()=>{close();managed?.stop()})
   win.webContents.on('did-start-loading',()=>{close();managed?.stop()})
   ipc.handle('rgb:install',(e,legacy)=>{if(valid(e))require('./effect.cjs')(legacy==='split'?'split':legacy===true)})
-  ipc.handle('rgb:inventory',e=>{if(valid(e))return require('./inventory.cjs').scan();throw Error('Fenêtre inconnue')})
-  ipc.handle('rgb:scan',async (e,port=6742,requested="external")=>{
-    if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Port incorrect')
-    if(!valid(e)||!["external","managed"].includes(requested))throw Error('Requête invalide')
-    if(scanning)throw Error("Détection déjà en cours")
+  ipc.handle('rgb:inventory',e=>{if(valid(e))return require('./inventory.cjs').scan();throw Error('Unknown window')})
+  ipc.handle('rgb:scan',async (e,port=6742,requested="external",refresh=false)=>{
+    if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Incorrect port')
+    if(!valid(e)||!["external","managed"].includes(requested))throw Error('Invalid request')
+    if(scanning)throw Error("Detection already underway")
     scanning=true;close()
     let timer,c
     try{
       if(requested==="managed"){
-        if(!managed)throw Error("Moteur géré indisponible")
-        port=await managed.start()
-      }else if(managed?.child||managed?.phase==="starting")throw Error("Arrête le moteur géré avant de connecter un serveur externe.")
-      if(!valid(e))throw Error("Fenêtre inconnue")
+        if(!managed)throw Error("Not available managed engine")
+        port=refresh&&managed.restart?await managed.restart():await managed.start()
+      }else if(managed?.child||managed?.phase==="starting")throw Error("Stops the managed engine before connecting an external server.")
+      if(!valid(e))throw Error("Unknown window")
       backend=requested
       c=client=new Client('LumaCircuit',port,'127.0.0.1')
       const reset=()=>{if(client===c){close();if(!win.isDestroyed())win.webContents.send('rgb:lost')}}
       for(const ev of ['disconnect','error','deviceListUpdated'])c.on(ev,reset)
       const data=await Promise.race([
-        c.connect(2500).then(()=>c.getAllControllerData()),
-        new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error('Délai dépassé')),9500)})
+        c.connect(2500).then(()=>{observeDeviceList(c);return enumerate(c)}),
+        new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error('Time limit exceeded')),25000)})
       ])
-      if(client!==c) throw Error('Connexion interrompue')
-      if(requested==="managed"&&!(managed.child&&managed.phase==='running'))throw Error("Moteur géré arrêté")
+      if(client!==c) throw Error('Connection interrupted')
+      if(requested==="managed"&&!(managed.child&&managed.phase==='running'))throw Error("Engine managed shut down")
+      const report=data.map((d,i)=>{
+        if(d.scanError)return describeController(d,i)
+        try{
+          return {...describeController(d,i),...capability(d),...((d.type===5||/keyboard|pyro|clavier/i.test(d.name))&&!m55SafetyHold(d)&&analyze?{calibration:analyze(d).report}:{}),zones:zoneLayout(d),layouts:Object.fromEntries(["auto","fr","matrix","smart"].map(m=>[m,layout(d,m)]))}
+        }catch(e){data[i]={scanError:'Mapping unavailable',leds:[]};return describeController(data[i],i)}
+      })
       devices=data
-      return data.map(d=>({...capability(d),...((d.type===5||/keyboard|pyro|clavier/i.test(d.name))&&analyze?{calibration:analyze(d).report}:{}),zones:zoneLayout(d),vendor:d.vendor||"",usbVendor:String(d.location||"").match(/vid[_: ]?[a-f0-9]{4}/i)?.[0]||"",name:d.name,count:d.leds.length,names:d.leds.map(l=>l.name),layouts:Object.fromEntries(["auto","fr","matrix","smart"].map(m=>[m,layout(d,m)]))}))
+      // SDK list-change notifications invalidate controller indices. Count polling
+      // also catches missed notifications without writing to hardware.
+      if(typeof c.getControllerCount==='function'){
+        let pending=false
+        monitor=setInterval(async()=>{
+          if(client!==c||pending)return
+          pending=true;let deadline
+          try{
+            const count=await Promise.race([c.getControllerCount(),new Promise((_,reject)=>{deadline=setTimeout(()=>reject(Error('SDK inventory timeout')),3000)})])
+            if(count!==devices.length)reset()
+          }catch{reset()}finally{clearTimeout(deadline);pending=false}
+        },5000);monitor.unref?.()
+      }
+      return report
     }catch(err){if(client===c)close();if(requested==="managed")managed?.stop();throw err}
     finally{clearTimeout(timer);scanning=false}
   })
   ipc.handle('rgb:once',async(e,i,grid,cfg)=>{
-    if(!valid(e)||!client?.isConnected||!Number.isInteger(i)||!devices[i]?.leds.length||enabled.has(i))throw Error('Arrête cet appareil avant le test.')
-    if(!validGrid(grid))throw Error('Grille incorrecte')
+    if(!valid(e)||!client?.isConnected||!Number.isInteger(i)||!devices[i]?.leds.length||enabled.has(i))throw Error('Stop that device before the test.')
+    if(m55SafetyHold(devices[i]))throw Error('M55 RGB writes are paused while input compatibility is investigated.')
+    if(!validGrid(grid))throw Error('Improper grid')
     const c=client
     let timer
-    const d=await Promise.race([c.getControllerData(i),new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error('OpenRGB ne répond pas')),4000)})]).finally(()=>clearTimeout(timer))
-    if(c!==client||enabled.has(i)||d.name!==devices[i].name||d.leds.length!==devices[i].leds.length)throw Error('Relance la détection.')
+    const d=await Promise.race([c.getControllerData(i),new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error('OpenRGB does not respond')),4000)})]).finally(()=>clearTimeout(timer))
+    if(c!==client||enabled.has(i)||!sameController(d,devices[i]))throw Error('Restart the detection.')
+    if(m55SafetyHold(d))throw Error('M55 RGB writes are paused while input compatibility is investigated.')
     if(backend==="managed"){
-      if(!(managed?.child&&managed?.phase==='running'))throw Error("Moteur géré arrêté")
-      if(managed.reserved?.(d))throw Error('Éclairage réservé à '+managed.reserved(d))
-      if(cfg?.directOnce){if(!capability(d).directMode)throw Error("Mode Direct indisponible");c.setCustomMode(i)}
-      else if(!capability(d).keepLive)throw Error("Mode non compatible avec un test direct. Choisis le test Direct s’il est disponible.")
+      if(!(managed?.child&&managed?.phase==='running'))throw Error("Engine managed shut down")
+      if(managed.reserved?.(d))throw Error('Lighting reserved for '+managed.reserved(d))
+      if(cfg?.directOnce){if(!capability(d).directMode)throw Error("Direct mode unavailable");c.setCustomMode(i)}
+      else if(!capability(d).keepLive)throw Error("Mode not compatible with a direct test. Choose the Direct test if it is available.")
     }
     c.updateLeds(i,outputPixels(d,grid,cfg))
     last.delete(i)
@@ -183,22 +206,23 @@ function attach(win,ipc,managed){
   })
   ipc.handle('rgb:frame',(e,ids,grid,settings=[],probe=null,preview=true)=>{
     const signal=ids==='signal'
-    if(!valid(e)||(!signal&&!client?.isConnected))throw Error('OpenRGB déconnecté')
+    if(!valid(e)||(!signal&&!client?.isConnected))throw Error('OpenRGB disconnected')
     if((!signal&&(!Array.isArray(ids)||ids.some(i=>!Number.isInteger(i)||!devices[i]?.leds.length)))
-      ||!validGrid(grid))throw Error('Données RGB invalides')
-    if(signal&&(managed?.child||managed?.phase==="starting"))throw Error("SignalRGB désactivé pendant le contrôle géré")
-    if(!signal&&backend==="managed"&&!(managed?.child&&managed?.phase==='running'))throw Error("Moteur géré arrêté")
+      ||!validGrid(grid))throw Error('Invalid RGB data')
+    if(signal&&(managed?.child||managed?.phase==="starting"))throw Error("SignalRGB disabled during managed control")
+    if(!signal&&backend==="managed"&&!(managed?.child&&managed?.phase==='running'))throw Error("Engine managed shut down")
     if(signal)return require('./signal.cjs')(settings?.legacy===true?require('./legacy.cjs').legacyGrid(grid):grid)
     // Do not backlog USB updates behind a congested SDK socket.
+    ids=ids.filter(i=>!m55SafetyHold(devices[i]))
     if(backend==='managed'&&managed?.reserved)ids=ids.filter(i=>!managed.reserved(devices[i]))
     const report=()=>preview===false?undefined:Object.fromEntries(ids.filter(i=>last.has(i)).map(i=>[i,last.get(i)]))
     if(client.socket?.writableNeedDrain)return report()
     for(const i of ids){
       const route=settings[i]?.route||'auto'
       if(route==='keep'){
-        if(!capability(devices[i]).keepLive)throw Error('Mode réservé à l’envoi ponctuel')
-      }else if(route==='auto'){if(backend==='managed'&&!capability(devices[i]).directMode)throw Error('Animation Direct non annoncée par le périphérique');if(!enabled.has(i))client.setCustomMode(i)}
-      else throw Error('Envoi ponctuel uniquement')
+        if(!capability(devices[i]).keepLive)throw Error('Mode reserved for one-time sending')
+      }else if(route==='auto'){if(backend==='managed'&&!capability(devices[i]).directMode)throw Error('Direct animation not announced by the device');if(!enabled.has(i))client.setCustomMode(i)}
+      else throw Error('One-time shipment only')
       const now=Date.now(),minInterval=minimumInterval(devices[i],backend,settings[i])
       // Skip expensive mapping for frames that cannot be sent yet.
       if(enabled.has(i)&&now-(lastSent.get(i)||0)<minInterval)continue
@@ -219,7 +243,7 @@ function attach(win,ipc,managed){
     return report()
   })
   ipc.handle('rgb:stats',e=>{
-    if(!valid(e))throw Error('Fenêtre inconnue')
+    if(!valid(e))throw Error('Unknown window')
     const now=Date.now()
     return Object.fromEntries([...sendTimes].filter(([i])=>enabled.has(i)).map(([i,times])=>[i,times.filter(t=>t>now-1000).length]))
   })

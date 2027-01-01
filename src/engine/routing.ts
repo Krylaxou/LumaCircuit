@@ -4,7 +4,7 @@ export type DisplaySource={id:string;name:string;displayId?:string;kind?:string}
 export type Routes={keyboard:string;mouse:string;devices:Record<string,string>}
 export const defaultRoutes:Routes={keyboard:'primary',mouse:'primary',devices:{}}
 export type Samples=Record<string,Grid>
-export const routeChoices=(sources:DisplaySource[])=>[{id:'primary',name:'Écran principal capturé'},{id:'cursor',name:'Écran du curseur'},{id:'all',name:'Moyenne des écrans'},...sources.map(s=>({id:s.id,name:s.name}))]
+export const routeChoices=(sources:DisplaySource[])=>[{id:'primary',name:'Main screen captured'},{id:'cursor',name:'Slider screen'},{id:'all',name:'Average screens'},...sources.map(s=>({id:s.id,name:s.name}))]
 export function routedGrid(samples:Samples,sources:DisplaySource[],route:string,cursor:string):Grid|undefined{
  const available=sources.filter(s=>samples[s.id])
  if(!available.length)return undefined

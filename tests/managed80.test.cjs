@@ -67,18 +67,18 @@ test('tampered installed binary and conflicts prevent process launch',async t=>{
  const {root,zip}=await fixture(t),base=path.join(root,'hardware');let list=[{name:'SignalRgb.exe',pid:13}],launches=0
  const m=new ManagedEngine({base,platform:'win32',expectedHash:expectedFor(zip),processList:async()=>list,checkPort:async()=>false,spawnProcess:()=>{launches++;throw Error('not expected')}})
  await m.install(zip)
- await assert.rejects(m.start(),/Ferme ces logiciels RGB/);assert.equal(launches,0)
+ await assert.rejects(m.start(),/Close these RGB apps/);assert.equal(launches,0)
  list=[];await fs.appendFile(path.join(m.root,'data','OpenRGB','OpenRGB.exe'),'tamper')
- await assert.rejects(m.start(),/modifié/);assert.equal(launches,0)
+ await assert.rejects(m.start(),/modified/);assert.equal(launches,0)
 })
 test('occupied port will not launch or kill another process',async t=>{
  const {root,zip}=await fixture(t),m=new ManagedEngine({base:path.join(root,'hardware'),platform:'win32',expectedHash:expectedFor(zip),processList:async()=>[],checkPort:async()=>true,spawnProcess(){assert.fail('do not launch')}})
- await m.install(zip);await assert.rejects(m.start(),/déjà occupé/);assert.equal(m.status().running,false)
+ await m.install(zip);await assert.rejects(m.start(),/already in use/);assert.equal(m.status().running,false)
 })
 test('startup rejects incorrect listener and terminates only its own child',async t=>{
  const {root,zip}=await fixture(t);let child,kills=0
  const m=new ManagedEngine({base:path.join(root,'hardware'),platform:'win32',expectedHash:expectedFor(zip),processList:async()=>[],checkPort:async()=>!!child,checkListener:async()=>false,spawnProcess(){child=new EventEmitter();child.pid=123;child.kill=()=>{kills++};return child},startAttempts:2})
- await m.install(zip);await assert.rejects(m.start(),/port SDK/);assert.equal(kills,1);assert.equal(m.status().running,false)
+ await m.install(zip);await assert.rejects(m.start(),/SDK port/);assert.equal(kills,1);assert.equal(m.status().running,false)
 })
 test('new RGB conflicts stop managed process but never stop the competing software',async t=>{
  const {root,zip}=await fixture(t);let child,kills=0,list=[]
@@ -98,7 +98,7 @@ test('managed IPC never activates hardware on scan, preserves external mode and 
  class Client extends EventEmitter{
   constructor(name,port,host){super();ports.push([port,host]);this.isConnected=false}
   async connect(){this.isConnected=true}
-  async getAllControllerData(){return [{name:'Test GPU',type:2,activeMode:0,modes:[{name:'Direct',flags:0}],leds:[{name:'LED'}]},{name:'Test Fan',type:3,activeMode:0,modes:[{name:'Static',flags:0}],leds:[{name:'LED'}]}]}
+  async getAllControllerData(){return [{name:'Test GPU',type:2,activeMode:0,modes:[{name:'Direct',flags:0}],leds:[{name:'LED'}]},{name:'Test Fan',type:3,activeMode:0,modes:[{name:'Static',flags:0}],leds:[{name:'LED'}]},{name:'CORSAIR M55 RGB PRO Gaming Mouse',type:5,activeMode:0,modes:[{name:'Direct',flags:0}],leds:[{name:'Logo'}]}]}
   async getControllerData(i){return (await this.getAllControllerData())[i]}
   setCustomMode(i){custom.push(i)}
   updateLeds(i,p){updates.push([i,p])}
@@ -107,15 +107,18 @@ test('managed IPC never activates hardware on scan, preserves external mode and 
  const win=new EventEmitter();win.isDestroyed=()=>false;win.webContents=new EventEmitter();win.webContents.mainFrame={};win.webContents.send=()=>{}
  const ipc={handle:(k,v)=>handlers[k]=v,removeHandler(){}},e={sender:win.webContents,senderFrame:win.webContents.mainFrame}
  const m={child:null,phase:'idle',async start(){this.child={pid:7};this.phase='running';return PORT},stop(){this.child=null;this.phase='idle'}}
- const fakeRequire=n=>n==='openrgb-sdk'?{Client}:n==='./mapping.cjs'?{layout:()=>[[0,0]],mapPixels:()=>[{red:1,green:2,blue:3}]}:n==='./signal.cjs'?()=>true:require(n)
+ const fakeRequire=n=>n==='openrgb-sdk'?{Client}:n==='./mapping.cjs'?{layout:()=>[[0,0]],mapPixels:()=>[{red:1,green:2,blue:3}]}:n==='./signal.cjs'?()=>true:n==='./controller-scan.cjs'?require('../electron/controller-scan.cjs'):require(n)
  const mod={exports:{}};vm.runInNewContext('(function(require,module){'+source+'\n})',{setTimeout,clearTimeout,Date})(fakeRequire,mod)
  mod.exports.attach(win,ipc,m)
  const grid=Array.from({length:6},()=>[[255,0,0]])
  const list=await handlers['rgb:scan'](e,6742,'managed')
- assert.equal(list.length,2);assert.equal(list[0].directMode,true);assert.equal(list[1].directMode,false);assert.equal(updates.length,0);assert.equal(ports[0][0],PORT)
- assert.throws(()=>handlers['rgb:frame'](e,'signal',grid,{},null),/SignalRGB désactivé/)
- assert.throws(()=>handlers['rgb:frame'](e,[1],grid,[{route:'auto'},{route:'auto'}],null),/Direct non annoncée/)
- m.reserved=()=> 'Vendor';assert.deepEqual(Object.keys(handlers['rgb:frame'](e,[0],grid,[{route:'auto'}])),[]);assert.equal(updates.length,0);assert.equal(custom.length,0);await assert.rejects(handlers['rgb:once'](e,0,grid,{directOnce:true}),/réservé/);delete m.reserved
+ assert.equal(list.length,3);assert.equal(list[0].directMode,true);assert.equal(list[1].directMode,false);assert.equal(updates.length,0);assert.equal(ports[0][0],PORT)
+ handlers['rgb:frame'](e,[2],grid,[{},{},{route:'auto'}],null)
+ await assert.rejects(handlers['rgb:once'](e,2,grid,{directOnce:true}),/M55/)
+ assert.equal(updates.length,0);assert.equal(custom.length,0)
+ assert.throws(()=>handlers['rgb:frame'](e,'signal',grid,{},null),/SignalRGB disabled/)
+ assert.throws(()=>handlers['rgb:frame'](e,[1],grid,[{route:'auto'},{route:'auto'}],null),/Direct animation not announced/)
+ m.reserved=()=> 'Vendor';assert.deepEqual(Object.keys(handlers['rgb:frame'](e,[0],grid,[{route:'auto'}])),[]);assert.equal(updates.length,0);assert.equal(custom.length,0);await assert.rejects(handlers['rgb:once'](e,0,grid,{directOnce:true}),/reserved/);delete m.reserved
  handlers['rgb:frame'](e,[0],grid,[{route:'auto',sample:'vivid'}],null);assert.equal(updates.length,1);assert.equal(custom[0],0)
  assert.equal(handlers['rgb:frame'](e,[0],grid,[{route:'auto'}],null,false),undefined)
  handlers['rgb:close'](e);assert.equal(m.child,null)

@@ -2,6 +2,7 @@ import {configKeyFor,selection} from './engine/startup'
 import families95 from '../electron/coexist.json'
 import ConflictGuide from './ConflictGuide'
 import {signature,restoreIndices,routeChoices,type Routes,type DisplaySource} from './engine/routing'
+import {record} from './Diagnostics'
 import {Align,type Zone,type Config,type Device,type Probe} from "./Align"
 import {useMemo,useEffect,useRef,useState} from 'react'
 import {Search,SlidersHorizontal,ArrowLeft,LayoutGrid,Keyboard,Mouse,Cpu,Lightbulb,Radio,ShieldCheck,Download,RefreshCw,Server,MemoryStick,Fan} from 'lucide-react'
@@ -10,7 +11,7 @@ import type {profiles} from './engine/performance'
 import type {PreviewState,Pixel} from './DevicePreview'
 
 type Grid=number[][][]
-type ZoneOption=Zone & {level?:number,color?:string,reverse?:boolean}
+type ZoneOption=Zone & {disabled?:boolean,level?:number,color?:string,reverse?:boolean}
 type Output=Config & {preferredRoute?:string,zones?:Record<number,ZoneOption>,level:number,sample:string,route:string,pyroHz:number}
 const rates=[5,10,15,20,25] as const
 const safeRate=(v:unknown,fallback=5)=>typeof v==="number"&&rates.some(x=>x===v)?v:fallback
@@ -22,18 +23,22 @@ type Backend="external"|"managed"
 const selectionKey=(backend:Backend)=>backend==="managed"?"lc80-managed-devices":"lc70-open-devices"
 const configKey=(d:Device,backend:Backend)=> (backend==="managed"?"lc80-managed-config-":"lc70-device-")+signature(d)
 function kind(d:Device){
+ if(d.safetyHold||/\bm[\s_-]*55\b|harpoon|gaming mouse/i.test(d.name))return 'mouse'
  if(isPyro(d)||d.type===5)return 'keyboard'
  if(d.type===6||/harpoon/i.test(d.name))return 'mouse'
  if(isGpu(d))return 'gpu'
- if(d.type===0)return 'motherboard'
- if(d.type===1)return 'ram'
- if(d.type===3||/\b(fan|aio|cooler|ventirad|ventilateur)\b/i.test(d.name))return 'fan'
+ if(d.type===0||/motherboard|mainboard|carte m[eè]re/i.test(d.name))return 'motherboard'
+ if(d.type===1||/\b(dimm|ddr[345]|memory|ram)\b/i.test(d.name))return 'ram'
+ if(d.type===3||/\b(fan|aio|cooler|ventirad|ventilateur|pump)\b/i.test(d.name))return 'fan'
  if(d.type===7||/mouse ?(pad|mat)/i.test(d.name))return 'mat'
  if(/monitor|écran|screen ?bar/i.test(d.name))return 'monitor'
  if(d.type===4||/strip|ruban|bandeau/i.test(d.name))return 'strip'
- return /mouse/i.test(d.name)?'mouse':'light'
+ if(/controller|lighting node|commander/i.test(d.name))return 'controller'
+ if(/case lighting|chassis/i.test(d.name))return 'case'
+ const more:Record<number,string>={8:'headset',9:'stand',10:'gamepad',12:'speaker',13:'virtual',14:'storage'}
+ return more[d.type??-1]||(/mouse/i.test(d.name)?'mouse':'light')
 }
-const deviceNames:Record<string,string>={keyboard:'Clavier',mouse:'Souris',gpu:'Carte graphique',motherboard:'Carte mère',fan:'Refroidissement',ram:'Mémoire',strip:'Ruban LED',monitor:'Écran',mat:'Tapis',light:'Éclairage'}
+const deviceNames:Record<string,string>={keyboard:'Keyboard',mouse:'Mouse',gpu:'Graphics card',motherboard:'Motherboard',fan:'Cooling',ram:'Memory',strip:'LED tape',monitor:'Screen',mat:'Carpet',light:'Lighting',headset:'Headset',stand:'Headset stand',gamepad:'Gamepad',speaker:'Speaker',virtual:'Virtual',storage:'Storage',controller:'RGB controller',case:'Case lighting'}
 function defaultSample(d:Device){
  const k=kind(d)
  if(k==='gpu'||d.count<=1)return 'vivid'
@@ -63,15 +68,15 @@ function settings(d:Device,i:number,backend:Backend):Output{
  return {previousMode:['auto','fr','matrix'].includes(base?.previousMode)?base.previousMode:undefined,preferredRoute:preferred,zones:saved?.zones,mode,patch:base?.patch&&typeof base.patch==='object'?base.patch:{},level,sample,route,pyroHz:backend==='managed'&&isPyro(d)?safeRate(saved?.pyroHz):5}
 }
 function Level({value,change}:{value:number,change:(v:number)=>void}){
- return <label className="out-level">Luminosité · {value} %<input type="range" min="0" max="100" value={value} onChange={e=>change(+e.target.value)}/></label>
+ return <label className="out-level">Brightness · {value} %<input type="range" min="0" max="100" value={value} onChange={e=>change(+e.target.value)}/></label>
 }
 function Tests({start}:{start:(s:string)=>void}){
- return <div className="out-buttons"><button className="secondary-btn" onClick={()=>start('teal')}>Tester les LED · turquoise 2 s</button>
- <button className="secondary-btn" onClick={()=>start('white')}>Blanc 100 % · 2 s</button></div>
+ return <div className="out-buttons"><button className="secondary-btn" onClick={()=>start('teal')}>Test LEDs · turquoise 2 s</button>
+ <button className="secondary-btn" onClick={()=>start('white')}>White 100% · 2 s</button></div>
 }
 function Status({msg,detail}:{msg:string,detail:string}){
  return <>{msg&&<p role="status" className={detail?'capture-error':''}>{msg}</p>}
- {detail&&<details><summary>Détails techniques</summary>{detail}</details>}</>
+ {detail&&<details><summary>Technical details</summary>{detail}</details>}</>
 }
 function useTest(){
  const [test,setTest]=useState('')
@@ -103,35 +108,35 @@ function Signal({grid,sending,send,blocked,reportLevel,hz}:{hz:number,grid:Grid,
        const frame=grid.map(row=>row.map((pixel,x)=>x===0?(row===grid[3]?test?colorTest(test):pixel.map(v=>Math.round(v*level/100)):test&&row===grid[1]?[pixel[0],pixel[1],0]:pixel):test?colorTest(test):pixel.map(v=>Math.round(v*level/100))))
        const key=JSON.stringify(frame),now=Date.now();if(key===lastKey&&now-lastAt<500)return
        await api.sendFrame('signal',frame,{legacy},null);lastKey=key;lastAt=now
-       if(first&&live){say('Envoi en cours. Vérifie le canevas dans SignalRGB.');details('');first=false}
-     }catch(e){if(live){first=true;retryAt=Date.now()+5000;setTest('');say('SignalRGB indisponible. Nouvelle tentative dans 5 secondes. Clique sur Arrêter pour annuler.');details(String(e))}}
+       if(first&&live){say('Send in progress. Check the canvas in SignalRGB.');details('');first=false}
+     }catch(e){if(live){first=true;retryAt=Date.now()+5000;setTest('');say('SignalRGB unavailable. New attempt in 5 seconds. Click Stop to cancel.');details(String(e))}}
      finally{pending=false}
    },1000/hz)
    return ()=>{live=false;clearInterval(timer)}
  },[sending,api,send,legacy,hz])
  return <article className="out-panel">
- <header><Keyboard size={20}/><h3>SignalRGB</h3><span>{sending?'Envoi actif':'Arrêt'}</span></header>
- <p>Réserve le clavier et la souris à SignalRGB. Désactive leur contrôle dans OpenRGB, et celui du GPU dans SignalRGB.</p>
- <label>Protocole SignalRGB<select disabled={sending} value={protocol} onChange={e=>{setProtocol(e.target.value);say('Applique l’effet correspondant dans SignalRGB.')}}><option value="legacy">Compatible 0.5.1 · LumaCircuit</option><option value="precise">Calibrage complet 0.6.4 · LumaCircuit 0.6.4</option><option value="split">0.7 Split · clavier + souris indépendants</option></select></label>
- <p>{protocol==="split"?"Installe puis applique LumaCircuit 0.7 Split. Dans la disposition SignalRGB, place le clavier dans la moitié gauche et la souris à droite. Recalibre dans la moitié gauche.":legacy?'Applique l’ancien effet LumaCircuit. Le pavé numérique et le placement précis sont approximatifs dans ce mode.':'Conserve l’effet LumaCircuit 0.6.4 déjà installé. Le protocole est inchangé.'}</p>
+ <header><Keyboard size={20}/><h3>SignalRGB</h3><span>{sending?'Active shipment':'Stopped'}</span></header>
+ <p>Reserve the keyboard and mouse to SignalRGB. Disable their control in OpenRGB, and the GPU in SignalRGB.</p>
+ <label>SignalRGB Protocol<select disabled={sending} value={protocol} onChange={e=>{setProtocol(e.target.value);say('Apply the corresponding effect in SignalRGB.')}}><option value="legacy">Compatible 0.5.1 · LumaCircuit</option><option value="precise">Complete calibration 0.6.4 · LumaCircuit 0.6.4</option><option value="split">0.7 Split · keyboard + independent mouse</option></select></label>
+ <p>{protocol==="split"?"Install and then apply LumaCircuit 0.7 Split. In the SignalRGB layout, place the keyboard in the left half and mouse on the right. Recalibration in the left half.":legacy?'Applies the old LumaCircuit effect. The digital pad and precise placement are approximate in this mode.':'Keeps the LumaCircuit 0.6.4 effect already installed. The protocol is unchanged.'}</p>
  <Level value={level} change={setLevel}/>
  <div className="out-buttons">
- <button className="secondary-btn" disabled={sending||!api} onClick={async()=>{try{await api!.installEffect(protocol==="split"?"split":legacy);details('');say('Effet installé. Redémarre SignalRGB.')}catch(e){say('Installation impossible. Vérifie SignalRGB.');details(String(e))}}}>Installer l’effet SignalRGB</button>
- <button className="primary-btn" disabled={!api||(!sending&&blocked)} onClick={()=>{details('');setTest('');say(sending?'Envoi arrêté.':'Connexion…');send(!sending);localStorage.setItem('lc70-signal-wanted',String(!sending))}}>{sending?'Arrêter SignalRGB':'Envoyer à SignalRGB'}</button>
+ <button className="secondary-btn" disabled={sending||!api} onClick={async()=>{try{await api!.installEffect(protocol==="split"?"split":legacy);details('');say('Effect installed. Restart SignalRGB.')}catch(e){say('Installation impossible. Check SignalRGB.');details(String(e))}}}>Install SignalRGB effect</button>
+ <button className="primary-btn" disabled={!api||(!sending&&blocked)} onClick={()=>{details('');setTest('');say(sending?'Send it off.':'Connection...');send(!sending);localStorage.setItem('lc70-signal-wanted',String(!sending))}}>{sending?'Stop SignalRGB':'Send to SignalRGB'}</button>
  </div>
- {blocked&&!sending&&<p>Décoche le clavier et la souris dans OpenRGB avant de lancer SignalRGB.</p>}
- {sending&&(test?<p>Test en cours sur le canevas…</p>:<Tests start={setTest}/>)}
+ {blocked&&!sending&&<p>Uncheck the keyboard and mouse in OpenRGB before launching SignalRGB.</p>}
+ {sending&&(test?<p>Test in progress on the canvas...</p>:<Tests start={setTest}/>)}
  <Status msg={msg} detail={detail}/>
  </article>
 }
 
-export function Bridge({resume,setResume,onSetup,previewVisible=true,visible,grid,signalGrid,keys,onPreview,performance,routes,setRoutes,screens,routedOutputs}:{resume:boolean,setResume:(v:boolean)=>void,onSetup:(key:string,automatic:boolean)=>void,previewVisible?:boolean,visible:boolean,routes:Routes,setRoutes:(r:Routes)=>void,screens:DisplaySource[],routedOutputs:Record<string,Grid>,performance:typeof profiles[keyof typeof profiles],grid:Grid,signalGrid:Grid,keys:string[][],onPreview:(v:PreviewState)=>void}){
+export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,previewVisible=true,visible,grid,signalGrid,keys,onPreview,performance,routes,setRoutes,screens,routedOutputs}:{screenProject?:(source:Grid)=>Grid,calibrationGrid:Grid|null,resume:boolean,setResume:(v:boolean)=>void,onSetup:(key:string,automatic:boolean)=>void,previewVisible?:boolean,visible:boolean,routes:Routes,setRoutes:(r:Routes)=>void,screens:DisplaySource[],routedOutputs:Record<string,Grid>,performance:typeof profiles[keyof typeof profiles],grid:Grid,signalGrid:Grid,keys:string[][],onPreview:(v:PreviewState)=>void}){
  const [backend,setBackend]=useState<Backend>(()=>localStorage.getItem("lc80-backend")==="managed"&&!!window.lumaCircuit?.engineStatus?"managed":"external")
  const [engine,setEngine]=useState<EngineStatus|null>(null)
  const [engineBusy,setEngineBusy]=useState(false)
  const [engineNote,setEngineNote]=useState("")
  const managed=backend==="managed"
- const engineLabel=managed?"Moteur géré":"OpenRGB externe"
+ const engineLabel=managed?"Engine managed":"External OpenRGB"
  const [list,setList]=useState<Device[]>([])
  const [ids,select]=useState<number[]>([])
  const [busy,wait]=useState(false)
@@ -163,7 +168,7 @@ export function Bridge({resume,setResume,onSetup,previewVisible=true,visible,gri
    suspended.current=false;resumed.current=false;retry.current=0;recover(n=>n+1)
  }
  reconnectAfterLoss.current=()=>{
-   if(!suspended.current&&resume&&desired.current.length&&!busy&&!engineBusy)startRecovery()
+   if(!suspended.current&&resume&&desired.current.length&&!rescanning.current)startRecovery()
  }
  const retry=useRef<number>(0)
  const [test,setTest]=useTest()
@@ -173,8 +178,8 @@ export function Bridge({resume,setResume,onSetup,previewVisible=true,visible,gri
  const [config,configure]=useState<Output[]>([])
  const [msg,say]=useState('')
  const [detail,details]=useState('')
- const latest=useRef({grid,config,test,probe,routedOutputs,list})
- latest.current={grid,config,test,probe,routedOutputs,list}
+ const latest=useRef({screenProject,calibrationGrid,grid,config,test,probe,routedOutputs,list})
+ latest.current={screenProject,calibrationGrid,grid,config,test,probe,routedOutputs,list}
  const api=window.lumaCircuit
  const [zoneIndex,zoneSelect]=useState(0)
  const [zoneProbe,markZone]=useState<number|null>(null)
@@ -202,7 +207,15 @@ export function Bridge({resume,setResume,onSetup,previewVisible=true,visible,gri
  useEffect(()=>{if(!visible){markZone(null);zoneSelect(0);setView("devices");setEdit(-1);locate(null)}},[visible])
  const previewRef=useRef(previewVisible);previewRef.current=previewVisible
  const shared=useMemo(()=>families95.filter(f=>engine?.advisories?.some(n=>new RegExp(f.process,'i').test(n))),[engine])
- const owners=useMemo(()=>list.map((d:Device&{usbVendor?:string})=>managed?shared.find(f=>f.devices&&new RegExp(f.devices,'i').test([d.vendor,d.name,d.usbVendor].join(' ')))?.title:undefined),[shared,list,managed])
+ const owners=useMemo(()=>list.map((d:Device&{usbVendor?:string})=>(d.safetyHold||/\bm[\s_-]*55\b/i.test(d.name))?'M55 RGB safety hold':managed?shared.find(f=>f.devices&&new RegExp(f.devices,'i').test([d.vendor,d.name,d.usbVendor].join(' ')))?.title:undefined),[shared,list,managed])
+ const previousOwners=useRef<Record<string,string|undefined>>({})
+ useEffect(()=>{
+   const before=previousOwners.current
+   previousOwners.current=Object.fromEntries(list.map((d,i)=>[signature(d),owners[i]]))
+   if(!resume||suspended.current||!Object.keys(before).length)return
+   const recovered=restoreIndices(list,desired.current).filter(i=>before[signature(list[i])]&&!owners[i]&&config[i]?.route!=='once'&&!(sending&&isPeripheral(list[i])))
+   if(recovered.length)select(current=>Array.from(new Set([...current,...recovered])))
+ },[owners,list,config,resume,sending])
  useEffect(()=>{
    if(ids.some(i=>owners[i])){select(ids.filter(i=>!owners[i]));markZone(null);locate(null)}
  },[owners,ids])
@@ -219,12 +232,12 @@ export function Bridge({resume,setResume,onSetup,previewVisible=true,visible,gri
      const data=await api?.engineInstall?.(source,repair)
      if(!data)return
      setEngine(data)
-     if(!data.installed||data.verified===false){setEngineNote("Installation annulée ou moteur non vérifié.");return}
+     if(!data.installed||data.verified===false){setEngineNote("Cancelled installation or unverified engine.");return}
      if(guided&&!active&&!list.length&&!sending&&!engine?.running){
        retry.current=-1;resumed.current=true;loadSelection("managed");setLost(false);setBackend("managed");localStorage.setItem("lc80-backend","managed")
-       setEngineNote("Moteur installé et vérifié. Détection des périphériques…")
+       setEngineNote("Engine installed and checked. Detection of peripherals...")
        openView("devices");await scan("managed",resume&&desired.current.length>0);setEngineNote("")
-     }else setEngineNote("Moteur installé. Tu peux choisir le mode géré.")
+     }else setEngineNote("Engine installed. You can choose the managed mode.")
    }
    catch(e){setEngineNote(String(e));await engineRefresh()}
    finally{setEngineBusy(false)}
@@ -242,16 +255,16 @@ export function Bridge({resume,setResume,onSetup,previewVisible=true,visible,gri
          await scan('managed',desired.current.length>0)
          return
        }
-       if(++attempt>=20){watchForClear(false);setEngineNote('Délai écoulé. Vérifie les logiciels encore ouverts.');return}
+       if(++attempt>=20){watchForClear(false);setEngineNote('Time is up. Check the software that is still open.');return}
        timer=window.setTimeout(poll,3000)
-     }catch{if(!cancelled){watchForClear(false);setEngineNote('Vérification indisponible. Relance le diagnostic.')}}
+     }catch{if(!cancelled){watchForClear(false);setEngineNote('Check not available. Start the diagnosis again.')}}
    }
    timer=window.setTimeout(poll,3000)
    return()=>{cancelled=true;clearTimeout(timer)}
  },[watch,managed,active,sending,busy,engineBusy,api])
  async function checkConflicts(){
    setEngineBusy(true);setEngineNote("")
-   try{const data=await api?.engineDiagnose?.();if(data){setEngine(data);setEngineNote(data.conflicts.length||data.advisories?.length?"":"Aucun blocage connu lors de la dernière vérification. Vérifie les contrôleurs RGB non reconnus.")}}
+   try{const data=await api?.engineDiagnose?.();if(data){setEngine(data);setEngineNote(data.conflicts.length||data.advisories?.length?"":"No blockage known during the last check. Checks unrecognized RGB controllers.")}}
    catch(e){setEngineNote(String(e))}
    finally{setEngineBusy(false)}
  }
@@ -266,15 +279,16 @@ export function Bridge({resume,setResume,onSetup,previewVisible=true,visible,gri
    catch(e){setEngineNote(String(e))}
    finally{wait(false)}
  }
- useEffect(()=>{onPreview({signal:sending,level:signalLevel,items:list.map((d,i)=>({id:"openrgb-"+i,name:d.name,count:d.count,kind:kind(d),status:sending&&isPeripheral(d)?"SignalRGB · estimé":ids.includes(i)?engineLabel+" · envoi":engineLabel+" · détecté",pixels:ids.includes(i)?frames[i]||[]:[]}))})},[list,ids,sending,signalLevel,frames,onPreview,engineLabel])
+ useEffect(()=>{onPreview({signal:sending,level:signalLevel,items:list.map((d,i)=>({id:"openrgb-"+i,name:d.name,count:d.count,kind:kind(d),status:sending&&isPeripheral(d)?"SignalRGB · estimated":ids.includes(i)?engineLabel+" · envoi":engineLabel+" · detected",pixels:ids.includes(i)?frames[i]||[]:[]}))})},[list,ids,sending,signalLevel,frames,onPreview,engineLabel])
  function reset(){watchForClear(false);clearFilters();setLost(false);markZone(null);zoneSelect(0);setEdit(-1);setFrames({});select([]);setList([]);setTest("");locate(null);say('');details('')}
  function error(e:unknown,requested:Backend=backend){
+   record("RGB "+requested+": "+String(e).slice(0,240))
    reset();setLost(desired.current.length>0)
    details(String(e))
-   say(requested==="managed"?"Moteur géré indisponible. Vérifie les conflits dans « Moteur et sorties ».":String(e).includes("ECONNREFUSED")?'Connexion refusée sur 127.0.0.1:'+port+'. Démarre le serveur SDK dans OpenRGB.':
-     'Connexion OpenRGB interrompue. Vérifie le serveur SDK et relance la détection.')
+   say(requested==="managed"?"Not available. Checks conflicts in ”Engine and Outputs”.":String(e).includes("ECONNREFUSED")?'Connection refused on 127.0.0.1:'+port+'. Starts the SDK server in OpenRGB.':
+     'OpenRGB connection interrupted. Checks the SDK server and restarts detection.')
  }
- useEffect(()=>api?.onLost(()=>{reset();setLost(true);say('Connexion interrompue ou matériel modifié.');reconnectAfterLoss.current()}),[api])
+ useEffect(()=>api?.onLost(()=>{reset();setLost(true);say('Disrupted connection or modified hardware.');reconnectAfterLoss.current()}),[api])
  useEffect(()=>{
    if(!active||!api)return
    let pending=false,live=true,first=true
@@ -282,11 +296,11 @@ export function Bridge({resume,setResume,onSetup,previewVisible=true,visible,gri
      if(pending||rescanning.current)return
      pending=true
      try{
-       const {grid,config,test,probe,routedOutputs,list}=latest.current
+       const {screenProject,calibrationGrid,grid,config,test,probe,routedOutputs,list}=latest.current
        const frame=test?grid.map(row=>row.map(()=>colorTest(test))):grid
-       const sent=await api.sendFrame(ids,frame,test?config.map(c=>({...c,zones:undefined,level:100})):config.map((c,i)=>({...c,zoneProbe:i===zoneRef.current.edit?zoneRef.current.zoneProbe:null,gridOverride:routedOutputs[signature(list[i])]||routedOutputs.__primary})),probe,previewRef.current)
+       const sent=await api.sendFrame(ids,frame,test?config.map(c=>({...c,zones:undefined,level:100})):config.map((c,i)=>(calibrationGrid&&list[i]&&kind(list[i])==='keyboard'?{...c,sample:'map',level:100,zones:undefined,zoneProbe:null,gridOverride:calibrationGrid}:{...c,zoneProbe:i===zoneRef.current.edit?zoneRef.current.zoneProbe:null,gridOverride:screenProject&&kind(list[i])==="keyboard"&&c.sample==="map"?screenProject(routedOutputs[signature(list[i])]||routedOutputs.__primary||grid):routedOutputs[signature(list[i])]||routedOutputs.__primary})),probe,previewRef.current)
        if(live&&sent&&previewRef.current)setFrames(sent)
-       if(first&&live){say('Clique sur un appareil pour ajuster sa lumière.');first=false}
+       if(first&&live){record('RGB output active · '+ids.length+' devices at up to '+Math.min(fps,performance.openCap)+' FPS');say('Click on a device to adjust its light.');first=false}
      }catch(e){if(live&&!rescanning.current){error(e);reconnectAfterLoss.current()}}
      finally{pending=false}
    },1000/Math.min(fps,performance.openCap))
@@ -325,13 +339,13 @@ export function Bridge({resume,setResume,onSetup,previewVisible=true,visible,gri
          if(!current())return
          setEngine(data)
          if(data.conflicts.length){
-           later(10000,'Reprise automatique dès que les contrôleurs concurrents sont fermés.')
+           later(10000,'Automatic recovery as soon as the competing controllers are closed.')
            return
          }
          checking=false
        }
-       rescanning.current=true;wait(true);noteRetry('Restauration des appareils…')
-       const result=await api!.scan(managed?16742:port,backend)
+       rescanning.current=true;wait(true);noteRetry('Restoration of appliances...')
+       const result=await api!.scan(managed?16742:port,backend,managed&&late>0)
        if(!current())return
        const cfg=result.map((d,i)=>settings(d,i,backend))
        const wantSignal=!managed&&localStorage.getItem('lc70-signal-wanted')==='true'
@@ -341,56 +355,70 @@ export function Bridge({resume,setResume,onSetup,previewVisible=true,visible,gri
          return !found.length||(found.length===1&&cfg[result.indexOf(found[0])].route==='once'&&cfg[result.indexOf(found[0])].preferredRoute==='keep')
        })
        if(incomplete&&late<2){
-         later([1800,3500][late++],'Matériel en cours de démarrage · nouvelle détection '+late+'/2')
+         later([1800,3500][late++],'Equipment under start-up · new detection '+late+'/2')
          return
        }
        noteRetry('');setLost(false);details('');autoReady.current=!incomplete||late>=5
        configure(cfg);setList(result);select(match)
-       say(match.length===desired.current.length?'Sélection restaurée.':match.length+' sur '+desired.current.length+' appareils réactivés. Vérifie les appareils absents ou en double.')
+       say(match.length===desired.current.length?'Restored selection.':match.length+' sur '+desired.current.length+' Reactivated devices. Checks devices that are absent or double.')
        if(incomplete&&late<5){
          // Keep the available LEDs active while waiting for late USB devices.
-         later([8000,16000,30000][late++-2],'Un appareil manque encore. Nouvelle vérification automatique en attente.')
+         later([8000,16000,30000][late++-2],'One device is still missing. New automatic check pending.')
        }
      }catch(e){
        if(!current())return
        error(e)
        checking=managed
-       const conflict=/conflit RGB|Ferme ces logiciels RGB/i.test(String(e))
+       const conflict=/conflit RGB|Ferme ces logiciels RGB|Close these RGB apps/i.test(String(e))
        if(conflict||++failures<8){
          const delay=conflict?5000:Math.min(15000,2000*failures)
-         later(delay,'Nouvelle tentative dans '+delay/1000+' s. Tes réglages sont conservés.')
+         later(delay,'New attempt in '+delay/1000+' s. Your settings are kept.')
        }else noteRetry('')
      }finally{rescanning.current=false;if(live){wait(false);void engineRefresh()}}
    }
    timer=window.setTimeout(start,recovery?2500:1000)
    return()=>{live=false;clearTimeout(timer);wait(false)}
  },[api,resume,backend,recovery])
- async function scan(requested:Backend=backend,reconnect=false){
+ useEffect(()=>{
+  const adopt=(event:Event)=>{
+   const devices=(event as CustomEvent<Device[]>).detail
+   if(!Array.isArray(devices))return
+   const selectedBackend=event.type==='luma-setup-external'?'external':'managed'
+   reset();loadSelection(selectedBackend);resumed.current=true;setBackend(selectedBackend)
+   localStorage.setItem('lc80-backend',selectedBackend)
+   configure(devices.map((device,i)=>settings(device,i,selectedBackend)))
+   setList(devices);openView('devices');void engineRefresh()
+  }
+  window.addEventListener('luma-setup-devices',adopt)
+  window.addEventListener('luma-setup-external',adopt)
+  return ()=>{window.removeEventListener('luma-setup-devices',adopt);window.removeEventListener('luma-setup-external',adopt)}
+ })
+ async function scan(requested:Backend=backend,reconnect=false,refresh=false){
    retry.current=-1;noteRetry('');suspended.current=false;resumed.current=true
-   if(resume&&!reconnect){loadSelection(requested);reconnect=desired.current.length>0}
-   wait(true);reset();setEngineNote('');say("Recherche…")
+   if((resume||refresh)&&!reconnect){loadSelection(requested);reconnect=desired.current.length>0}
+   rescanning.current=true;wait(true);reset();setEngineNote('');say("Search...")
    try{
-     if(!api)throw Error("Ouvre LumaCircuit avec le lanceur Windows.")
-     const result=await api.scan(requested==="managed"?16742:port,requested)
+     if(!api)throw Error("Opens LumaCircuit with the Windows launcher.")
+     record("Device scan: "+requested);const result=await api.scan(requested==="managed"?16742:port,requested,refresh&&requested==="managed")
      const restored=result.map((d,i)=>settings(d,i,requested))
      configure(restored)
      if(reconnect){
        const match=restoreIndices(result,desired.current).filter(i=>result[i].count>0&&restored[i].route!=='once'&&!(sending&&isPeripheral(result[i])))
        setList(result);select(match)
-       say(match.length+' sur '+desired.current.length+' appareils réactivés. Vérifie les autres appareils avant de les activer.')
+       say(match.length+' sur '+desired.current.length+' Reactivated devices. Check other devices before they are activated.')
        return
      }
-     setList(result);say(result.length?"Active les appareils de ton choix avec les interrupteurs.":"Serveur connecté, aucun appareil détecté.")
+     setList(result);say(result.length?"Activate the devices of your choice with the switches.":"Connected server, no device detected.")
    }catch(e){error(e,requested)}
-   finally{wait(false);void engineRefresh()}
+   finally{rescanning.current=false;wait(false);void engineRefresh()}
  }
  async function once(i:number,red:boolean,directOnce=false){
    wait(true);details('')
    try{
      const frame=red?grid.map(row=>row.map(()=>[255,0,0])):grid
      const mode=await api!.once(i,frame,red?{...config[i],level:100,zones:undefined,directOnce}:{...config[i],directOnce})
-     say(list[i].name+' · '+(directOnce?'Mode Direct demandé':mode)+' · Envoi unique effectué. Vérifie la couleur sur l’appareil.')
-   }catch(e){say('Test impossible. Déconnecte puis relance la détection.');details(String(e))}
+     say(list[i].name+' · '+(directOnce?'Direct Mode Requested':mode)+' · Single shipment made. Checks the color on the device.')
+   }catch(e){say('Test impossible. Disconnect and then restart detection.');details(String(e))}
    finally{wait(false)}
  }
  function update(i:number,patch:Partial<Output>){
@@ -398,84 +426,85 @@ export function Bridge({resume,setResume,onSetup,previewVisible=true,visible,gri
    configure(config.map((old,j)=>j===i?next:old))
    try{if(!managed)localStorage.setItem(storage(list[i],i),JSON.stringify(next));localStorage.setItem(configKey(list[i],backend),JSON.stringify(next))}catch{}
  }
- return <section className="panel bridge-panel" id="devices">
+ return <section className="bridge-panel panel" id="devices">
  <div className="device-tabs">
- {([["devices","Mes appareils",LayoutGrid],["engine","Moteur et sorties",Server],...(!managed?[["signal","SignalRGB",Radio] as const]:[])] as const).map(([id,title,Symbol])=><button key={id} aria-pressed={view===id} onClick={()=>openView(id)}><Symbol size={17}/>{title}</button>)}
- <span>{engineLabel} · {active?ids.length+" en cours":sending?"SignalRGB actif":list.length?"Connecté":"En attente"}</span>
+ {([["devices","My devices",LayoutGrid],["engine","Engine and outputs",Server],...(!managed?[["signal","SignalRGB",Radio] as const]:[])] as const).map(([id,title,Symbol])=><button key={id} aria-pressed={view===id} onClick={()=>openView(id)}><Symbol size={17}/>{title}</button>)}
+ <span>{engineLabel} · {active?ids.length+" Ongoing":sending?"Active signalRGB":list.length?"Connected":"Pending"}</span>
  </div>
- {retryNote&&<div className="notice93" role="status"><span>{retryNote}</span><button className="secondary-btn" disabled={busy} onClick={()=>{pauseRecovery();setLost(!active);say('Reprise suspendue pour cette session.')}}>Suspendre la reprise</button></div>}
+ {retryNote&&<div className="notice93" role="status"><span>{retryNote}</span><button className="secondary-btn" disabled={busy} onClick={()=>{pauseRecovery();setLost(!active);say('Resumed suspended for this session.')}}>Suspend recovery</button></div>}
  <div hidden={view!=="engine"} className="engine-layout">
- {api?.engineStatus&&<article className="out-panel engine-panel" aria-label="Moteur matériel">
- <header><Server size={21}/><h3>Moteur matériel</h3><span>{engine?.running?'Géré · actif':managed&&blocked?'Conflit possible':engine?.installed?'Installé':'Non installé'}</span></header>
- <label>Mode de contrôle<select aria-label="Mode de contrôle matériel" value={backend} disabled={watch||busy||engineBusy||active||!!list.length||sending||!!engine?.running} onChange={e=>chooseBackend(e.target.value as Backend)}>
-  <option value="external">Compatibilité · SignalRGB / OpenRGB externe</option>
-  <option value="managed" disabled={!engine?.installed||engine.verified===false}>Autonome · moteur géré par LumaCircuit</option>
+ {api?.engineStatus&&<article className="out-panel engine-panel" aria-label="Engine hardware">
+ <header><Server size={21}/><h3>Engine hardware</h3><span>{engine?.running?'Managed · active':managed&&blocked?'Possible conflict':engine?.installed?'Installed':'Not installed'}</span></header>
+ <label>Control mode<select aria-label="Mode of physical control" value={backend} disabled={watch||busy||engineBusy||active||!!list.length||sending||!!engine?.running} onChange={e=>chooseBackend(e.target.value as Backend)}>
+  <option value="external">Compatibility · SignalRGB / External OpenRGB</option>
+  <option value="managed" disabled={!engine?.installed||engine.verified===false}>Autonome · engine managed by LumaCircuit</option>
  </select></label>
- <p>{managed?"LumaCircuit lance son serveur local lors de la détection (127.0.0.1:16742).":"Ta configuration existante est conservée. Installe le moteur pour ne plus avoir à lancer OpenRGB toi-même."}</p>
- {!engine?.installed&&<><small>OpenRGB 1.0 portable x64 · GPL v2. Source officielle puis secours Chocolatey si nécessaire, avec empreinte SHA-256 connue. Aucun pilote ni script tiers installé.</small>
- <div className="out-buttons"><button className="primary-btn" disabled={!engine?.available||engineBusy||busy} onClick={()=>setupEngine("download",true)}><Download size={16}/> {active||list.length||sending?"Télécharger le moteur":"Installer et détecter automatiquement"}</button><button className="secondary-btn" disabled={!engine?.available||engineBusy||busy} onClick={()=>setupEngine("import")}>Importer le ZIP officiel</button><button className="text-button" onClick={()=>void api.engineOpenRelease?.()}>Site officiel</button></div></>}
- {!!engine?.installed&&engine.verified!==false&&!managed&&<button className="primary-btn" disabled={busy||engineBusy||active||!!list.length||sending||!!engine.running} onClick={()=>chooseBackend("managed")}>Utiliser le moteur géré</button>}
- {(active||!!list.length||sending)&&!managed&&!!engine?.installed&&<small>Arrête d’abord l’envoi SignalRGB et déconnecte le SDK externe. Ferme ensuite les deux logiciels dans Windows.</small>}
- {engine?.installed&&engine.verified===false&&<p role="alert" className="capture-error">Cette archive ne correspond pas à OpenRGB 1.0 x64. Réinstalle le moteur vérifié avant de le lancer.</p>}
- <div className="out-buttons"><button className="secondary-btn" disabled={watch||engineBusy||busy||!engine?.available} onClick={checkConflicts}><ShieldCheck size={16}/> Vérifier les conflits</button>
- {engineBusy&&api.engineCancel&&engine?.phase==="installing"&&<button className="secondary-btn" onClick={()=>void api.engineCancel?.().then(setEngine)}>Annuler l’installation</button>}
- {managed&&engine?.running&&<button className="secondary-btn" disabled={busy||watch} onClick={()=>disconnectEngine(false)}>Arrêter le moteur géré</button>}
+ <p>{managed?"LumaCircuit launches its local server during detection (127.0.0.1:16742).":"Your existing configuration is preserved. Installs the engine so you don’t have to run OpenRGB yourself."}</p>
+ {!engine?.installed&&<><small>OpenRGB 1.0 portable x64 · GPL v2. Official source then Chocolatey backup if necessary, with SHA-256 footprint known. No driver or third party script installed.</small>
+ <div className="out-buttons"><button className="primary-btn" disabled={!engine?.available||engineBusy||busy} onClick={()=>setupEngine("download",true)}><Download size={16}/> {active||list.length||sending?"Download engine":"Install and detect automatically"}</button><button className="secondary-btn" disabled={!engine?.available||engineBusy||busy} onClick={()=>setupEngine("import")}>Import the official IPZ</button><button className="text-button" onClick={()=>void api.engineOpenRelease?.()}>Official website</button></div></>}
+ {!!engine?.installed&&engine.verified!==false&&!managed&&<button className="primary-btn" disabled={busy||engineBusy||active||!!list.length||sending||!!engine.running} onClick={()=>chooseBackend("managed")}>Use the managed engine</button>}
+ {(active||!!list.length||sending)&&!managed&&!!engine?.installed&&<small>First stop sending SignalRGB and disconnect the external SDK. Then close both software in Windows.</small>}
+ {engine?.installed&&engine.verified===false&&<p role="alert" className="capture-error">This archive does not match OpenRGB 1.0 x64. Reinstalls the verified engine before launching it.</p>}
+ <div className="out-buttons"><button className="secondary-btn" disabled={watch||engineBusy||busy||!engine?.available} onClick={checkConflicts}><ShieldCheck size={16}/> Checking conflicts</button>
+ {engineBusy&&api.engineCancel&&engine?.phase==="installing"&&<button className="secondary-btn" onClick={()=>void api.engineCancel?.().then(setEngine)}>Cancel installation</button>}
+ {managed&&engine?.running&&<button className="secondary-btn" disabled={busy||watch} onClick={()=>disconnectEngine(false)}>Stop the managed engine</button>}
  </div>
- {engine?.progress&&<div className="engine-progress"><progress aria-label="Téléchargement moteur" max={engine.progress.total||undefined} value={engine.progress.total?engine.progress.received:undefined}/><small>{(engine.progress.received/1048576).toFixed(1)} Mio{engine.progress.total?' / '+(engine.progress.total/1048576).toFixed(1)+' Mio':''}</small></div>}
- {!managed&&blocked&&<p>Logiciels détectés · {engine!.conflicts.join(', ')}. Évite de piloter le même appareil deux fois.</p>}
+ {engine?.progress&&<div className="engine-progress"><progress aria-label="Engine download" max={engine.progress.total||undefined} value={engine.progress.total?engine.progress.received:undefined}/><small>{(engine.progress.received/1048576).toFixed(1)} Mio{engine.progress.total?' / '+(engine.progress.total/1048576).toFixed(1)+' Mio':''}</small></div>}
+ {!managed&&blocked&&<p>Software detected · {engine!.conflicts.join(', ')}. Avoid flying the same aircraft twice.</p>}
  {managed&&!active&&!list.length&&engine?.installed&&engine.verified!==false&&<div className="out-buttons">
- {watch?<button className="secondary-btn" onClick={()=>watchForClear(false)}>Annuler l’attente</button>:blocked?<button className="primary-btn" disabled={busy||engineBusy} onClick={()=>{pauseRecovery();setEngineNote('');watchForClear(true)}}>Reprendre après fermeture</button>:<button className="primary-btn" disabled={busy||engineBusy} onClick={()=>{openView('devices');void scan('managed',desired.current.length>0)}}>Détecter mes appareils</button>}
+ {watch?<button className="secondary-btn" onClick={()=>watchForClear(false)}>Cancel waiting</button>:blocked?<button className="primary-btn" disabled={busy||engineBusy} onClick={()=>{pauseRecovery();setEngineNote('');watchForClear(true)}}>Repeat after closure</button>:<button className="primary-btn" disabled={busy||engineBusy} onClick={()=>{openView('devices');void scan('managed',desired.current.length>0)}}>Detect my devices</button>}
  </div>}
- {watch&&<p role="status">Vérification toutes les 3 secondes pendant une minute. LumaCircuit ne ferme aucun logiciel.</p>}
- {shared.length>0&&<section className="conflicts93"><h3>Cohabitation des applications</h3>
- {shared.map(f=><div key={f.title}><strong>{f.title} · {managed&&owners.includes(f.title)?'Sorties réservées':engine?.running&&!blocked?'Moteur et logiciel actifs':'Cohabitation possible'}</strong>
- <p>{f.tip}</p>{managed&&owners.includes(f.title)&&<small>Sorties exclues des envois de LumaCircuit · {list.filter((d,i)=>owners[i]===f.title).map(d=>d.name).join(' · ')}</small>}</div>)}
- <p>Les logiciels ouverts et les marques reconnues guident ce diagnostic. Vérifie les LED génériques et les synchronisations entre marques. Un seul pilote par éclairage.</p></section>}
+ {watch&&<p role="status">Check every 3 seconds for one minute. LumaCircuit does not close any software.</p>}
+ {shared.length>0&&<section className="conflicts93"><h3>Co-existence of applications</h3>
+ {shared.map(f=><div key={f.title}><strong>{f.title} · {managed&&owners.includes(f.title)?'Reserved exits':engine?.running&&!blocked?'Active engine and software':'Possible cohabitation'}</strong>
+ <p>{f.tip}</p>{managed&&owners.includes(f.title)&&<small>Excluded from consignments of LumaCircuit · {list.filter((d,i)=>owners[i]===f.title).map(d=>d.name).join(' · ')}</small>}</div>)}
+ <p>Open software and recognized brands guide this diagnosis. Checks generic LEDs and synchronizations between brands. Only one driver by lighting.</p></section>}
  {managed&&blocked&&<ConflictGuide names={engine!.conflicts}/>}
  {!blocked&&engine?.message&&<small role="status">{engine.message}</small>}{engineNote&&<small role="status">{engineNote}</small>}
- {engine?.installed&&<details><summary>Détails du moteur</summary><p>OpenRGB {engine.version} · {engine.source==="import"?"ZIP sélectionné manuellement":engine.source==="chocolatey-verified"?"secours Chocolatey vérifié":"archive officielle HTTPS"}. Empreinte SHA-256 {engine.verified?"conforme à la référence Scoop / Chocolatey":"locale"} (pas une signature éditeur) : <code className="engine-hash">{engine.sha256}</code></p><button className="text-button" onClick={()=>void api.engineOpenRelease?.()}>Licence et sources OpenRGB</button><div className="out-buttons"><button className="secondary-btn" disabled={engineBusy||busy||engine.running||active||!!list.length} onClick={()=>{if(window.confirm("Réinstaller uniquement le moteur OpenRGB ? Les profils et calibrages sont conservés."))void setupEngine("download",false,true)}}>Réinstaller le moteur</button><button className="secondary-btn" disabled={engineBusy||busy||engine.running||active||!!list.length} onClick={()=>setupEngine("import",false,true)}>Réparer avec un ZIP</button></div></details>}
+ {engine?.installed&&<details><summary>Engine Details</summary><p>OpenRGB {engine.version} · {engine.source==="import"?"ZIP selected manually":engine.source==="chocolatey-verified"?"chocolatey rescue checked":"official HTTPS archive"}. SHA-256 print {engine.verified?"conforming to the reference Scoop / Chocolate":"locale"} (not a publisher signature): <code className="engine-hash">{engine.sha256}</code></p><button className="text-button" onClick={()=>void api.engineOpenRelease?.()}>OpenRGB License and Sources</button><div className="out-buttons"><button className="secondary-btn" disabled={engineBusy||busy||engine.running||active||!!list.length} onClick={()=>{if(window.confirm("Reinstalling only the OpenRGB engine? Profiles and calibrations are retained."))void setupEngine("download",false,true)}}>Reinstall the engine</button><button className="secondary-btn" disabled={engineBusy||busy||engine.running||active||!!list.length} onClick={()=>setupEngine("import",false,true)}>Repair with a ZIP</button></div></details>}
  </article>}
- <div className="boot96"><strong>Reprise des appareils · {remembered} mémorisé{remembered===1?'':'s'}</strong>
- <label className="choice"><input type="checkbox" checked={resume} disabled={busy} onChange={e=>{const on=e.target.checked;setResume(on);if(!on)pauseRecovery();else if(!list.length)startRecovery();else suspended.current=false}}/> Reprendre les sorties RGB précédemment sélectionnées au démarrage</label>
- <small>Déconnecter interrompt la session sans effacer la sélection. Décoche un appareil pour le retirer de la reprise.</small>
- {remembered>0&&<button className="text-button" disabled={busy||engineBusy} onClick={()=>{if(window.confirm('Oublier la sélection au démarrage et déconnecter les sorties actuelles ? Les profils et le calibrage resteront disponibles.'))void disconnectEngine(true)}}>Oublier la sélection</button>}
+ <div className="boot96"><strong>Resumption of aircraft {remembered} memorized{remembered===1?'':'s'}</strong>
+ <label className="choice"><input type="checkbox" checked={resume} disabled={busy} onChange={e=>{const on=e.target.checked;setResume(on);if(!on)pauseRecovery();else if(!list.length)startRecovery();else suspended.current=false}}/> Retake previously selected RGB outputs on startup</label>
+ <small>Disconnecting interrupts the session without deleting the selection. Unchecks a device to remove it from the resume.</small>
+ {remembered>0&&<button className="text-button" disabled={busy||engineBusy} onClick={()=>{if(window.confirm('Forget selection on startup and disconnect current outputs? Profiles and calibration will remain available.'))void disconnectEngine(true)}}>Forget the selection</button>}
  </div>
- <small>Seuls les appareils mémorisés et reconnus sans ambiguïté sont reconnectés. {managed?"Le moteur géré démarre automatiquement si nécessaire.":"Les logiciels RGB externes doivent être démarrés."}</small>
+ <small>Only unambiguously stored and recognized devices are reconnected. {managed?"The managed engine starts automatically if necessary.":"External RGB software must be started."}</small>
  </div>
  <div hidden={view!=="signal"}> {!managed&&<Signal hz={performance.signalHz} grid={signalGrid} sending={sending} send={send} reportLevel={setSignalLevel} blocked={busy||engineBusy||ids.some(i=>isPeripheral(list[i]))}/>}</div>
  <div hidden={view!=="engine"}> <article className="out-panel">
- <header><Radio size={20}/><h3>{engineLabel}</h3><span>{active?ids.length+' en cours':list.length?'Connecté':managed&&blocked?'En attente':engine?.running?'Serveur actif':'Arrêt'}</span></header>
- <p>Cadence maximale des sorties : {Math.min(fps,performance.openCap)} i/s (profil {performance.label}).</p>
- <p>{managed?"Consulte le diagnostic avant de changer tes réglages. Conserve les services audio et de refroidissement. Confie chaque éclairage à un seul logiciel.":"Démarre le serveur SDK local dans OpenRGB. Coche uniquement les appareils que tu souhaites piloter avec OpenRGB."}</p>
+ <header><Radio size={20}/><h3>{engineLabel}</h3><span>{active?ids.length+' Ongoing':list.length?'Connected':managed&&blocked?'Pending':engine?.running?'Active server':'Stopped'}</span></header>
+ <p>Maximum output yield: {Math.min(fps,performance.openCap)} i/s (profile {performance.label}).</p>
+ <p>{managed?"Consult the diagnostic before changing your settings. Keeps audio and cooling services. Confession each light to a single software.":"Starts the local SDK server in OpenRGB. Check only the devices you want to drive with OpenRGB."}</p>
  <div className="out-buttons">
  {!managed&&<label>Port<input type="number" min="1024" max="65535" value={port||''} disabled={busy||!!list.length} onChange={e=>setPort(+e.target.value)}/></label>}
- <label>Cadence générale<select aria-label="Cadence générale des sorties" value={fps} onChange={e=>rate(+e.target.value)}>{rates.map(f=><option key={f} value={f}>{f} images/s</option>)}</select></label>
- {!managed&&<button className="primary-btn" disabled={active||busy||engineBusy||port<1024||port>65535} onClick={()=>{openView("devices");void scan()}}>Détecter via OpenRGB</button>}
- {(active||list.length>0||engine?.running)&&<button className="secondary-btn" disabled={busy} onClick={()=>disconnectEngine(false)}>Déconnecter</button>}
+ <label>General degree<select aria-label="General exit rate" value={fps} onChange={e=>rate(+e.target.value)}>{rates.map(f=><option key={f} value={f}>{f} images/s</option>)}</select></label>
+ {!managed&&<button className="primary-btn" disabled={active||busy||engineBusy||port<1024||port>65535} onClick={()=>{openView("devices");void scan()}}>Detect via OpenRGB</button>}
+ {(active||list.length>0||engine?.running)&&<button className="secondary-btn" disabled={busy} onClick={()=>disconnectEngine(false)}>Disconnect</button>}
  </div>
- {active&&!probe&&(test?<p>Test sur les appareils OpenRGB cochés…</p>:<Tests start={setTest}/>)}
+ {active&&!probe&&(test?<p>Test on OpenRGB devices checked...</p>:<Tests start={setTest}/>)}
  </article></div>
  <div hidden={view!=="devices"}>
- {shared.length>0&&<button className="secondary-btn" onClick={()=>openView('engine')}>Cohabitation · {shared.map(f=>f.title).join(' · ')} · Voir les conseils</button>}
+ {shared.length>0&&<button className="secondary-btn" onClick={()=>openView('engine')}>Cohabitation · {shared.map(f=>f.title).join(' · ')} · See advice</button>}
  <div className="deck-head">
- {edit>=0?<button className="secondary-btn" onClick={()=>openView("devices")}><ArrowLeft size={17}/> Tous les appareils</button>:<>
- <h3>{list.length?list.length+" appareil"+(list.length>1?"s":"")+" · "+ids.length+" actif"+(ids.length>1?"s":""):"Connecter mes appareils"}</h3>
- {(!engine?.installed&&api?.engineStatus&&!list.length&&!sending&&!managed&&!engineBusy)?<button className="primary-btn" disabled={busy||engineBusy||!engine?.available} onClick={()=>setupEngine("download",true)}><Download size={17}/> Installer et détecter automatiquement</button>:<>
- {managed&&!blocked&&desired.current.length>0&&(list.length>0||(!lost&&engine?.running))&&<button className="secondary-btn" disabled={busy||engineBusy} onClick={()=>void scan('managed',true)}><RefreshCw size={16}/> Actualiser ma sélection</button>}
- {managed&&blocked?null:active?<button className="secondary-btn" onClick={()=>openView("engine")}><SlidersHorizontal size={16}/> Régler les sorties</button>:<button className="primary-btn" disabled={watch||busy||engineBusy||active||(!managed&&(port<1024||port>65535))||(managed&&(!engine?.installed||engine.verified===false))} onClick={()=>void scan()}>{busy?'Recherche…':managed?'Démarrer et détecter':'Détecter'}</button>}
+ {edit>=0?<button className="secondary-btn" onClick={()=>openView("devices")}><ArrowLeft size={17}/> All devices</button>:<>
+ <h3>{list.length?list.length+" appareil"+(list.length>1?"s":"")+" · "+ids.length+" actif"+(ids.length>1?"s":""):"Connecting my devices"}</h3>
+ {(!engine?.installed&&api?.engineStatus&&!list.length&&!sending&&!managed&&!engineBusy)?<button className="primary-btn" disabled={busy||engineBusy||!engine?.available} onClick={()=>setupEngine("download",true)}><Download size={17}/> Install and detect automatically</button>:<>
+ {!blocked&&list.length>0&&<button className="secondary-btn" disabled={busy||engineBusy} onClick={()=>void scan(backend,false,true)}><RefreshCw size={16}/> Rescan devices</button>}
+ {managed&&blocked?null:active?<button className="secondary-btn" onClick={()=>openView("engine")}><SlidersHorizontal size={16}/> Set Outputs</button>:<button className="primary-btn" disabled={watch||busy||engineBusy||active||(!managed&&(port<1024||port>65535))||(managed&&(!engine?.installed||engine.verified===false))} onClick={()=>void scan()}>{busy?'Search...':managed?'Start and detect':'Detect'}</button>}
  </>}</>}
  </div>
- {lost&&!watch&&!blocked&&!busy&&desired.current.length>0&&<button className="primary-btn" disabled={engineBusy} onClick={()=>void scan(backend,true)}><RefreshCw size={17}/> Reconnecter ma sélection</button>}
- {!list.length&&!busy&&!(managed&&blocked)&&<div className="empty-deck"><Keyboard size={46}/><Mouse size={38}/><Cpu size={42}/><p>{managed?"Lance la détection pour retrouver ton matériel.":engine?.installed?"Choisis le moteur géré ou démarre le serveur OpenRGB externe.":"Installe le moteur ou utilise une connexion existante."}</p><button className="secondary-btn" onClick={()=>openView("engine")}>Configurer le moteur</button></div>}
- {engineBusy&&<p role="status">{engine?.message||"Installation en cours…"} <button className="text-button" onClick={()=>openView("engine")}>Voir la progression</button></p>}
+ {lost&&!watch&&!blocked&&!busy&&desired.current.length>0&&<button className="primary-btn" disabled={engineBusy} onClick={()=>void scan(backend,true)}><RefreshCw size={17}/> Reconnect my selection</button>}
+ {!list.length&&!busy&&!(managed&&blocked)&&<div className="empty-deck"><Keyboard size={46}/><Mouse size={38}/><Cpu size={42}/><p>{managed?"Run the detection to find your equipment.":engine?.installed?"Choose the engine managed or start the external OpenRGB server.":"Installs the engine or uses an existing connection."}</p><button className="secondary-btn" onClick={()=>openView("engine")}>Configure the engine</button></div>}
+ {engineBusy&&<p role="status">{engine?.message||"Installation in progress..."} <button className="text-button" onClick={()=>openView("engine")}>See progress</button></p>}
  {!engineBusy&&engineNote&&!list.length&&!blocked&&<p role="status">{engineNote}</p>}
- {managed&&blocked?<div className="notice93" role="status"><strong>{watch?'En attente de fermeture':'Moteur en pause · vérifie les contrôleurs RGB concurrents'}</strong><button className="primary-btn" onClick={()=>openView('engine')}>Voir les solutions</button></div>:detail&&<button className="secondary-btn" onClick={()=>openView("engine")}>Vérifier le moteur</button>}
+ {managed&&blocked?<div className="notice93" role="status"><strong>{watch?'Waiting for closure':'Engine on pause · checks competing RGB controllers'}</strong><button className="primary-btn" onClick={()=>openView('engine')}>See solutions</button></div>:detail&&<button className="secondary-btn" onClick={()=>openView("engine")}>Check the engine</button>}
  {!(managed&&blocked)&&<Status msg={msg} detail={detail}/>}
  {edit<0&&list.length>0&&<div className="finder92">
- <label><Search size={17}/><input aria-label="Rechercher un appareil" type="search" placeholder="Nom, type ou marque" value={query} onChange={e=>search(e.target.value)}/></label>
- {([['all','Tous',list.length],['on','Actifs',ids.length],['off','Inactifs',list.length-ids.length]] as const).map(([v,n,c])=><button key={v} aria-pressed={filter===v} onClick={()=>filterBy(v)}>{n} <b>{c}</b></button>)}
+ <label><Search size={17}/><input aria-label="Find a device" type="search" placeholder="Device name, type or brand" value={query} onChange={e=>search(e.target.value)}/></label>
+ {([['all','All',list.length],['on','Assets',ids.length],['off','Inactive',list.length-ids.length]] as const).map(([v,n,c])=><button key={v} aria-pressed={filter===v} onClick={()=>filterBy(v)}>{n} <b>{c}</b></button>)}
  </div>}
- {list.length>0&&edit<0&&!matches.some(Boolean)&&<p role="status">Aucun appareil dans cette vue. <button className="text-button" onClick={clearFilters}>Tout afficher</button></p>}
+ {list.length>0&&edit<0&&<details className="device-diagnostics"><summary>Detection details</summary><p>{list.length} SDK controllers · {list.filter(d=>d.count>0).length} with accessible LEDs · {list.filter(d=>d.scanError).length} unreadable</p><p>Missing hardware? Rescan devices. Compare with the existing OpenRGB SDK server in Compatibility mode. For unconfigured LED headers, set their LED count in OpenRGB first. Some motherboard and RAM controllers require additional Windows permissions or official drivers.</p><ul>{list.map((d,i)=><li key={i}>{d.name} · {d.count} LED · {d.modeName}{d.scanError?' · '+d.scanError:''}{owners[i]?' · '+owners[i]:''}</li>)}</ul></details>}
+ {list.length>0&&edit<0&&!matches.some(Boolean)&&<p role="status">No devices match this filter. <button className="text-button" onClick={clearFilters}>View All</button></p>}
  <div className={"out-list"+(edit>=0?" editing":"")}>
  {list.map((d,i)=>{
    const cfg=config[i],checked=ids.includes(i),locked=!!owners[i]||sending&&isPeripheral(d)
@@ -492,62 +521,66 @@ export function Bridge({resume,setResume,onSetup,previewVisible=true,visible,gri
       if(!next.length)void api?.sendFrame([],latest.current.grid,config,null).catch(error)
       retry.current=-1;noteRetry('');suspended.current=false;markZone(null);select(next);remember(next);setTest("");locate(null);say('');details('')
     }}/><span/></label></div>
-    <div className="deck-meta">{deviceNames[k]} · {d.count} LED {zones.length>1?"· "+zones.length+" zones ":""}· {locked?"Réservé à "+(owners[i]||"SignalRGB"):!d.count?"Aucune LED accessible":checked?"Actif":cfg.route==="once"?"Test fixe uniquement":"Inactif"}</div>
-    {edit<0?<><button className={"art "+k} aria-label={"Configurer "+d.name} onClick={()=>openView("devices",i)}>
+    <div className="deck-meta">{deviceNames[k]} · {d.count} LED {zones.length>1?"· "+zones.length+" zones ":""}· {locked?"Reserved for "+(owners[i]||"SignalRGB"):d.scanError?d.scanError:!d.count?"No LEDs accessible":checked?"Assets":cfg.route==="once"?"Fixed test only":"Inactive"}</div>
+    {edit<0?<><button className={"art "+k} aria-label={"Configure "+d.name} onClick={()=>openView("devices",i)}>
     <div className="silhouette" aria-hidden="true" style={{color:colors[0]}}>
     {k==="keyboard"?Array.from({length:72},(_,j)=><i key={j} style={{background:colors[j%8]}}/>):k==="gpu"?<><Fan/><Fan/></>:k==="mouse"?<i style={{background:colors[0]}}/>:k==='fan'?<div className="fan92" style={{background:colors.length?'conic-gradient('+[...colors,colors[0]].join(',')+')':undefined}}><Fan size={52}/></div>:k==='ram'||k==='strip'?<div className={'bars92 '+(k==='ram'?'ram':'ribbon')}>{Array.from({length:8},(_,j)=><i key={j} style={{background:colors[j]}}/>)}</div>:k==='mat'||k==='monitor'?<div className={'edge92 '+k} style={{background:colors.length?'conic-gradient('+[...colors,colors[0]].join(',')+')':undefined}}><span>{k==='mat'?<Mouse size={32}/>:null}</span></div>:<Icon size={64} strokeWidth={1.4} style={{color:colors[0]}}/>}
     </div><span className="strip" style={{background:colors.length?"linear-gradient(90deg,"+colors.join(",")+")":undefined}}/>
     </button>
-    <button className="deck-settings" onClick={()=>openView("devices",i)} aria-label={"Réglages de "+d.name}><SlidersHorizontal size={16}/>{cfg.route==="once"?"Tester et configurer":"Réglages"}<span>{cfg.level} %</span></button></>:<>
+    <button className="deck-settings" onClick={()=>openView("devices",i)} aria-label={"Settings for "+d.name}><SlidersHorizontal size={16}/>{cfg.route==="once"?"Test and Configure":"Adjustments"}<span>{cfg.level} %</span></button></>:<>
     
-    {locked?<p>Ce périphérique reste sous le contrôle de {owners[i]||'SignalRGB'}. Pour changer, libère ses LED puis relance la détection.</p>:<>
-    {checked&&colors.length>0&&<div className="live92" aria-label="Aperçu de la sortie"><span>Sortie en cours</span><i style={{background:'linear-gradient(90deg,'+colors.join(',')+')'}}/></div>}
-    <p>Mode à la détection · {d.modeName||'Inconnu'}</p>{managed&&<small>{d.count===0?"Détecté · aucune LED exposée":d.directMode?"Animation Direct annoncée par le moteur":d.keepLive?"Animation dans le mode actuel":"Détecté · animation non annoncée"}. {isPyro(d)?"Sur le Pyro, commence à 5 i/s puis augmente progressivement.":""}</small>}
-    {cfg.preferredRoute==="keep"&&!d.keepLive&&<p role="status">Le mode actuel ne permet plus l’animation conservée. Ton choix reste mémorisé pour la prochaine détection compatible.</p>}
-    {d.keepLive&&!checked&&cfg.route!=='keep'&&<div className="notice93"><span>Pour suivre les effets sans changer le mode matériel, choisis « Conserver le mode · animation ».</span><button className="secondary-btn" disabled={busy} onClick={()=>update(i,{route:'keep'})}>Utiliser ce mode</button></div>}
-    <label>Sortie de {d.name}
-    <select value={cfg.route} disabled={busy||checked} onChange={e=>{const route=e.target.value;if(managed&&isPyro(d)&&route==="auto"&&!window.confirm("Le Pyro peut scintiller en animation avec OpenRGB. Essaie d’abord une couleur fixe. Activer le mode expérimental ?"))return;update(i,{route});say('')}}>
-     <option value="once">Conserver le mode · envoi unique</option>
-     {d.keepLive&&<option value="keep">Conserver le mode · animation</option>}
-     {(!managed||d.directMode)&&<option value="auto">{managed&&isPyro(d)?"Direct · animation expérimentale":"Automatique · animation"}</option>}
+    {locked?<p>This device remains under the control of {owners[i]||'SignalRGB'}. To change, release its LEDs and then restart the detection.</p>:<>
+    {checked&&colors.length>0&&<div className="live92" aria-label="Output Overview"><span>Release in progress</span><i style={{background:'linear-gradient(90deg,'+colors.join(',')+')'}}/></div>}
+    <p>Detection mode · {d.modeName||'Unknown'}</p>{managed&&<small>{d.count===0?"Detected · no LED exposed":d.directMode?"Direct animation announced by the engine":d.keepLive?"Animation in the current mode":"Detected · animation not announced"}. {isPyro(d)?"On the Pyro, starts at 5 i/s and gradually increases.":""}</small>}
+    {cfg.preferredRoute==="keep"&&!d.keepLive&&<p role="status">The current mode no longer allows the preserved animation. Your choice remains stored for the next compatible detection.</p>}
+    {d.keepLive&&!checked&&cfg.route!=='keep'&&<div className="notice93"><span>To track the effects without changing the hardware mode, choose ”Keep Mode · Animation”.</span><button className="secondary-btn" disabled={busy} onClick={()=>update(i,{route:'keep'})}>Use this mode</button></div>}
+    <label>Output of {d.name}
+    <select value={cfg.route} disabled={busy||checked} onChange={e=>{const route=e.target.value;if(managed&&isPyro(d)&&route==="auto"&&!window.confirm("The Pyro can sparkle in animation with OpenRGB. First try a fixed color. Activate the experimental mode?"))return;update(i,{route});say('')}}>
+     <option value="once">Keep the mode · single shipment</option>
+     {d.keepLive&&<option value="keep">Keep mode · animation</option>}
+     {(!managed||d.directMode)&&<option value="auto">{managed&&isPyro(d)?"Direct · experimental animation":"Automatic · animation"}</option>}
     </select></label>
     {managed&&isPyro(d)&&cfg.route!=='once'&&<div className="pyro-rate">
-     <label>Cadence du Pyro<select aria-label="Cadence du Pyro" value={cfg.pyroHz} disabled={busy} onChange={e=>{
+     <label>Pyro Cadence<select aria-label="Pyro Cadence" value={cfg.pyroHz} disabled={busy} onChange={e=>{
        const next=safeRate(Number(e.target.value))
-       if(next>cfg.pyroHz&&!window.confirm("Une cadence plus élevée peut faire revenir le scintillement. Augmenter progressivement ? Reviens à 5 i/s si nécessaire."))return
+       if(next>cfg.pyroHz&&!window.confirm("A higher rate can bring back the sparkling. Gradually increase? Return to 5 i/s if necessary."))return
        update(i,{pyroHz:next});if(next>fps)rate(next)
-     }}>{rates.map(f=><option key={f} value={f}>{f===5?"5 i/s · réglage de repli":f+" i/s · expérimental"}</option>)}</select></label>
-     <small>Cap effectif : {Math.min(cfg.pyroHz,fps,performance.openCap)} i/s. {performance.openCap<cfg.pyroHz?"Passe au profil Normal ou Fluide pour lever le plafond Potato PC.":fps<cfg.pyroHz?"Augmente aussi la cadence générale des sorties.":"Utilise une animation continue pour tester la fluidité."}</small>
-     {checked&&api?.getRgbStats&&<small>Envois SDK sur la dernière seconde : {sdkRates[i]??0} (trames modifiées uniquement, pas la cadence physique du clavier).</small>}
-     <button className="secondary-btn" disabled={busy||cfg.pyroHz===5} onClick={()=>update(i,{pyroHz:5})}>Revenir à 5 i/s</button>
+     }}>{rates.map(f=><option key={f} value={f}>{f===5?"5 i/s · folding adjustment":f+" i/s · experimental"}</option>)}</select></label>
+     <small>Actual: {Math.min(cfg.pyroHz,fps,performance.openCap)} i/s. {performance.openCap<cfg.pyroHz?"Switch to Normal or Fluid profile to lift the Potato PC ceiling.":fps<cfg.pyroHz?"Also increases the overall rate of exits.":"Use continuous animation to test fluidity."}</small>
+     {checked&&api?.getRgbStats&&<small>SDK shipments on the last second: {sdkRates[i]??0} (modified tracks only, not the physical speed of the keyboard).</small>}
+     <button className="secondary-btn" disabled={busy||cfg.pyroHz===5} onClick={()=>update(i,{pyroHz:5})}>Return to 5 i/s</button>
     </div>}
     <Level value={cfg.level} change={level=>update(i,{level})}/>
     {z&&<section className="zone-studio">
-     <header><Lightbulb size={18}/><h3>Zones lumineuses</h3><span>{zoneIndex+1} / {zones.length}</span></header>
-     <label>Zone à régler<select aria-label="Zone à régler" value={zoneIndex} onChange={e=>{markZone(null);zoneSelect(+e.target.value)}}>{zones.map((v,n)=><option key={n} value={n}>{v.name} · {v.count} LED</option>)}</select></label>
-     <div className="zone-line">{zones.map((v,n)=><button key={n} aria-label={"Sélectionner "+v.name} aria-pressed={zoneIndex===n} style={{flexGrow:v.count}} onClick={()=>{markZone(null);zoneSelect(n)}}>{n+1}</button>)}</div>
-     <div className="out-buttons"><button className="secondary-btn" disabled={!checked||!!probe||!!test} onClick={()=>markZone(zoneProbe===null?zoneIndex:null)}>{zoneProbe===null?"Identifier en turquoise · 2 s":"Arrêter le repère"}</button>
-     {zones.length>1&&<button className="secondary-btn" onClick={()=>{markZone(null);zoneSelect((zoneIndex+1)%zones.length)}}>Zone suivante</button>}</div>
-     {!checked&&<small>Active l’appareil pour identifier une zone.</small>}
-     <label className="out-level">Intensité de la zone · {opt.level??100} %<input aria-label="Intensité de la zone" type="range" min="0" max="100" value={opt.level??100} onChange={e=>saveZone({level:+e.target.value})}/></label>
-     <label className="choice"><input type="checkbox" checked={!!opt.color} onChange={e=>saveZone({color:e.target.checked?"#43d6bf":undefined})}/>Couleur fixe pour cette zone</label>
-     {opt.color&&<input aria-label="Couleur de la zone" type="color" value={opt.color} onChange={e=>saveZone({color:e.target.value})}/>}
-     {z.count>1&&!["average","vivid"].includes(cfg.sample)&&!opt.color&&<label className="choice"><input type="checkbox" checked={!!opt.reverse} onChange={e=>saveZone({reverse:e.target.checked})}/>Inverser le sens des LED</label>}
-     <button className="text-button" onClick={()=>{markZone(null);update(i,{zones:{...cfg.zones,[zoneIndex]:z}})}}>Réinitialiser cette zone</button>
+     <header><Lightbulb size={18}/><h3>Light zones</h3><span>{zoneIndex+1} / {zones.length}</span></header>
+     <label>Area to be settled<select aria-label="Area to be settled" value={zoneIndex} onChange={e=>{markZone(null);zoneSelect(+e.target.value)}}>{zones.map((v,n)=><option key={n} value={n}>{v.name} · {v.count} LED</option>)}</select></label>
+     <div className="zone-line">{zones.map((v,n)=><button key={n} aria-label={"Select "+v.name} aria-pressed={zoneIndex===n} style={{flexGrow:v.count}} onClick={()=>{markZone(null);zoneSelect(n)}}>{n+1}</button>)}</div>
+     <div className="out-buttons"><button className="secondary-btn" disabled={!checked||!!probe||!!test} onClick={()=>markZone(zoneProbe===null?zoneIndex:null)}>{zoneProbe===null?"Identify in turquoise · 2 s":"Stop the marker"}</button>
+     {zones.length>1&&<button className="secondary-btn" onClick={()=>{markZone(null);zoneSelect((zoneIndex+1)%zones.length)}}>Next area</button>}</div>
+     {!checked&&<small>Enables the device to identify an area.</small>}
+     <label className="choice"><input type="checkbox" checked={!opt.disabled} onChange={e=>saveZone({disabled:!e.target.checked})}/> Enable this zone</label>
+     <label className="out-level">Intensity of the zone · {opt.level??100} %<input aria-label="Intensity of the area" type="range" min="0" max="100" value={opt.level??100} onChange={e=>saveZone({level:+e.target.value})}/></label>
+     <label className="choice"><input type="checkbox" checked={!!opt.color} onChange={e=>saveZone({color:e.target.checked?"#43d6bf":undefined})}/>Fixed color for this area</label>
+     {opt.color&&<input aria-label="Color of the area" type="color" value={opt.color} onChange={e=>saveZone({color:e.target.value})}/>}
+     {z.count>1&&!["average","vivid"].includes(cfg.sample)&&!opt.color&&<label className="choice"><input type="checkbox" checked={!!opt.reverse} onChange={e=>saveZone({reverse:e.target.checked})}/>Reverse the meaning of LEDs</label>}
+     <button className="text-button" onClick={()=>{markZone(null);update(i,{zones:{...cfg.zones,[zoneIndex]:z}})}}>Reset this area</button>
     </section>}
-    {!z&&d.count>0&&<small>Découpage des zones indisponible · réglage de l’appareil entier.</small>}
-    <label>Écran associé à {d.name}<select aria-label={'Écran associé à '+d.name} value={routes.devices[signature(d)]||'primary'} onChange={e=>setRoutes({...routes,devices:{...routes.devices,[signature(d)]:e.target.value}})}>{routeChoices(screens).map(v=><option key={v.id} value={v.id}>{v.name}</option>)}{routes.devices[signature(d)]&&!routeChoices(screens).some(v=>v.id===routes.devices[signature(d)])&&<option value={routes.devices[signature(d)]}>Écran enregistré (absent)</option>}</select></label>
-    <label>Couleurs<select aria-label={"Couleurs de "+d.name} value={cfg.sample} onChange={e=>{locate(null);update(i,{sample:e.target.value})}}>
-     <option value="vivid">Couleur vive de l’aperçu</option><option value="average">Moyenne des couleurs</option><option value="map">Répartition par LED</option>
-     {d.count>1&&<optgroup label="Disposition par zone"><option value="ring">Anneau · ventilateur</option><option value="horizontal">Horizontal · ruban LED</option><option value="vertical">Vertical · mémoire</option><option value="edge">Contour · écran ou tapis</option></optgroup>}
+    {!z&&d.count>0&&<small>Unavailable areas are cut · whole device is set.</small>}{!d.count&&d.zoneInfo?.length?<div>{d.zoneInfo.map((area,j)=><p key={j}>{area.name} · {area.count} LED {area.max?(' · '+area.min+'–'+area.max+' supported'):''}</p>)}<p>Configure LED counts in the existing OpenRGB interface, then rescan.</p></div>:null}
+    <label>Screen associated with {d.name}<select aria-label={'Screen associated with '+d.name} value={routes.devices[signature(d)]||'primary'} onChange={e=>setRoutes({...routes,devices:{...routes.devices,[signature(d)]:e.target.value}})}>{routeChoices(screens).map(v=><option key={v.id} value={v.id}>{v.name}</option>)}{routes.devices[signature(d)]&&!routeChoices(screens).some(v=>v.id===routes.devices[signature(d)])&&<option value={routes.devices[signature(d)]}>Registered screen (absent)</option>}</select></label>
+    <label>Colors<select aria-label={"Colours of "+d.name} value={cfg.sample} onChange={e=>{locate(null);update(i,{sample:e.target.value})}}>
+     <option value="vivid">Bright color of preview</option><option value="average">Average of colours</option><option value="map">Distribution by LED</option>
+     {d.count>1&&<optgroup label="Provision by area"><option value="ring">Ring · fan</option><option value="horizontal">Horizontal · LED ribbon</option><option value="vertical">Vertical · memory</option><option value="edge">Contour · screen or carpet</option></optgroup>}
     </select></label>
-    {cfg.route==='once'&&<div><p>{managed?"Commence par un seul envoi, sans cocher l’appareil.":"Laisse la case décochée. Pour le Pyro, sélectionne Static dans OpenRGB."}</p>
+    {(d.safetyHold||/\bm[\s_-]*55\b/i.test(d.name))&&<p role="alert">M55 RGB control is suspended due to an upstream right-click issue (OpenRGB #3810). Use iCUE for this mouse. If input is affected, stop RGB control, close OpenRGB and reconnect the mouse.</p>}
+    {cfg.route==='once'&&!locked&&<div><p>{managed?"Starts with a single shipment, without checking the device.":"Leave the box unchecked. For the Pyro, select Static in OpenRGB."}</p>
     <div className="out-buttons">
-    <button className="secondary-btn" disabled={busy||!d.count||(managed&&!d.keepLive)} onClick={()=>once(i,true)}>Rouge fixe · un envoi</button>
-    <button className="secondary-btn" disabled={busy||!d.count||(managed&&!d.keepLive)} onClick={()=>once(i,false)}>Appliquer l’aperçu une fois</button>
-    {managed&&d.directMode&&<button className="secondary-btn" disabled={busy||!d.count} onClick={()=>once(i,true,true)}>Tester Direct · rouge fixe</button>}
+    <button className="secondary-btn" disabled={busy||!d.count||(managed&&!d.keepLive)} onClick={()=>once(i,true)}>Fixed red · one consignment</button>
+    <button className="secondary-btn" disabled={busy||!d.count||(managed&&!d.keepLive)} onClick={()=>once(i,false)}>Apply preview once</button>
+    {managed&&d.directMode&&<button className="secondary-btn" disabled={busy||!d.count} onClick={()=>once(i,true,true)}>Direct tester · fixed red</button>}
     </div>
-    {!d.keepLive&&<p>Animation en mode conservé indisponible. {managed?"Essaie Direct uniquement s’il est annoncé.":"Relance la détection après tout changement de mode."}</p>}</div>}
+    {!d.keepLive&&<p>Animation in retained mode unavailable. {managed?"Try Direct only if it is announced.":"Relaunch detection after any change of mode."}</p>}</div>}
+    {k==='keyboard'&&cfg.sample!=='map'&&<button className="secondary-btn" onClick={()=>update(i,{sample:'map'})}>Set up per-key calibration</button>}
+    {k==='keyboard'&&!checked&&<small>Enable this keyboard in My devices to identify its physical LEDs.</small>}
     {checked&&cfg.sample==='map'&&k==='keyboard'&&d.names&&d.count>=20&&!test&&<Align device={d} id={i} keys={keys} cfg={cfg} probe={probe} locate={locate} save={v=>update(i,v)}/>}
     </>}</>}
    </article>

@@ -95,7 +95,7 @@ test('0.6.4 highlight outline, fill, corner and center',()=>{
  const g=frame(true,[0,0,0]);g[0][0]=[1,85,45];g[1][0]=[100,100,3]
  const d=raster(g,'LumaCircuit064.html')
  assert.equal(d[54][24],'#000000');assert.equal(d[55][24],'#ffffff')
- assert.equal(d[55][100],'#ffed00');assert.equal(d[99][100],'#003d39')
+ assert.equal(d[55][100],'#ffed00');assert.equal(d[99][100],'#0051d6')
  assert.equal(d[100][160],'#00f0dc');assert.equal(d[144][295],'#ffffff')
 })
 test('0.6.4 outline follows moved rectangle',()=>{

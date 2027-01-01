@@ -7,5 +7,5 @@ module.exports=function(legacy=false){
  const name=legacy==='split'?'LumaCircuit070Split.html':legacy===true?'LumaCircuit.html':'LumaCircuit064.html'
  const src=path.join(__dirname,name),dest=path.join(dir,name)
  if(!fs.existsSync(dest))fs.copyFileSync(src,dest,fs.constants.COPYFILE_EXCL)
- else if(!fs.readFileSync(dest).equals(fs.readFileSync(src)))throw Error('Fichier different deja present. Sauvegarde-le avant de le remplacer.')
+ else if(!fs.readFileSync(dest).equals(fs.readFileSync(src)))throw Error('File already different present. Save it before replacing it.')
 }

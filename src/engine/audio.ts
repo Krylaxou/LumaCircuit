@@ -1,5 +1,5 @@
 export type AudioLevels={bass:number;mids:number;treble:number;overall:number;bands?:number[];zones?:number[]}
-export const ranges=[{name:'Sub',lo:35,hi:90},{name:'Basses',lo:90,hi:250},{name:'Bas médiums',lo:250,hi:800},{name:'Médiums',lo:800,hi:2500},{name:'Hauts médiums',lo:2500,hi:6000},{name:'Aigus',lo:6000,hi:12000}] as const
+export const ranges=[{name:'Sub',lo:35,hi:90},{name:'Low',lo:90,hi:250},{name:'Medium stockings',lo:250,hi:800},{name:'Medium',lo:800,hi:2500},{name:'High mediums',lo:2500,hi:6000},{name:'Acute',lo:6000,hi:12000}] as const
 export const defaultFrequencyColors=['#ff2954','#ff981d','#f9ed32','#22e9a1','#24a9ff','#ae62ff']
 const unit=(x:number)=>Math.max(0,Math.min(1,x))
 const boost=(v:number)=>unit(Math.pow(v,.85)*1.24)
