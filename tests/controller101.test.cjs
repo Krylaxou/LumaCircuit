@@ -66,3 +66,18 @@ test('locked SDK dispatches an idle device-list notification with no request out
  peer.write(packet(100));await changed
  assert.equal(await client.getControllerCount(),3)
 })
+test('bounded inventory audit catches a same-count replacement and mapping changes without writes',async()=>{
+ const {inventoryAudit}=require('../electron/controller-scan.cjs')
+ const initial=[{name:'Keyboard',location:'USB:1',leds:[{name:'Esc',value:1}],zones:[{name:'Keys',ledsCount:1,matrix:{keys:[[0]]}}],modes:[{name:'Direct',flags:0}]},{name:'GPU',location:'PCI:2',leds:[{name:'LED',value:0}]}]
+ const rows=structuredClone(initial),reads=[]
+ const client={getControllerCount:async()=>rows.length,getControllerData:async i=>{reads.push(i);return rows[i]},updateLeds(){assert.fail('read-only audit')}}
+ const audit=inventoryAudit(client,initial)
+ rows[0].activeMode=1;rows[0].colors=[{red:100,green:0,blue:0}]
+ assert.ok(await audit());assert.deepEqual(reads,[0])
+ rows[1].location='PCI:3'
+ assert.equal(await audit(),false);assert.deepEqual(reads,[0,1])
+ rows[0].zones[0].matrix.keys=[[undefined]]
+ assert.equal(await audit(),false)
+ rows.pop();assert.equal(await audit(),false)
+ assert.equal(sameController(null,initial[0]),false)
+})

@@ -1,10 +1,11 @@
 import {configKeyFor,selection} from './engine/startup'
 import families95 from '../electron/coexist.json'
 import ConflictGuide from './ConflictGuide'
-import {signature,restoreIndices,routeChoices,type Routes,type DisplaySource} from './engine/routing'
+import {signature,boundIndices,readBindings,saveBindings,routeChoices,type Routes,type DisplaySource} from './engine/routing'
 import {record} from './Diagnostics'
 import {UsbIdentify} from './UsbIdentify'
-import {PassiveDevices} from './PassiveDevices'
+import {PassiveDevices,refreshUsbInventory} from './PassiveDevices'
+import {createFrameGate} from './engine/frameGate'
 import {samePreviewFrames} from './engine/previewFrames'
 import {Align,type Zone,type Config,type Device,type Probe} from "./Align"
 import {useMemo,useEffect,useRef,useState} from 'react'
@@ -14,7 +15,7 @@ import type {profiles} from './engine/performance'
 import type {PreviewState,Pixel} from './DevicePreview'
 
 type Grid=number[][][]
-type ZoneOption=Zone & {disabled?:boolean,level?:number,color?:string,reverse?:boolean}
+type ZoneOption=Zone & {sample?:string,disabled?:boolean,level?:number,color?:string,reverse?:boolean}
 type Output=Config & {preferredRoute?:string,zones?:Record<number,ZoneOption>,level:number,sample:string,route:string,pyroHz:number}
 const rates=[5,10,15,20,25] as const
 const safeRate=(v:unknown,fallback=5)=>typeof v==="number"&&rates.some(x=>x===v)?v:fallback
@@ -32,7 +33,9 @@ function kind(d:Device){
  if(isGpu(d))return 'gpu'
  if(d.type===0||/motherboard|mainboard|carte m[eè]re/i.test(d.name))return 'motherboard'
  if(d.type===1||/\b(dimm|ddr[345]|memory|ram)\b/i.test(d.name))return 'ram'
- if(d.type===3||/\b(fan|aio|cooler|ventirad|ventilateur|pump)\b/i.test(d.name))return 'fan'
+ if(/\b(aio|liquid cooler|kraken|waterblock|water block|pump)\b/i.test(d.name))return 'aio'
+ if(/(?:fan hub|lighting node|commander|rgb controller|l-connect|uni hub)/i.test(d.name))return 'controller'
+ if(d.type===3||/\b(fans?|cooler|ventirad|ventilateur)\b/i.test(d.name))return 'fan'
  if(d.type===7||/mouse ?(pad|mat)/i.test(d.name))return 'mat'
  if(/monitor|écran|screen ?bar/i.test(d.name))return 'monitor'
  if(d.type===4||/strip|ruban|bandeau/i.test(d.name))return 'strip'
@@ -41,11 +44,11 @@ function kind(d:Device){
  const more:Record<number,string>={8:'headset',9:'stand',10:'gamepad',12:'speaker',13:'virtual',14:'storage'}
  return more[d.type??-1]||(/mouse/i.test(d.name)?'mouse':'light')
 }
-const deviceNames:Record<string,string>={keyboard:'Keyboard',mouse:'Mouse',gpu:'Graphics card',motherboard:'Motherboard',fan:'Cooling',ram:'Memory',strip:'LED tape',monitor:'Screen',mat:'Carpet',light:'Lighting',headset:'Headset',stand:'Headset stand',gamepad:'Gamepad',speaker:'Speaker',virtual:'Virtual',storage:'Storage',controller:'RGB controller',case:'Case lighting'}
+const deviceNames:Record<string,string>={keyboard:'Keyboard',mouse:'Mouse',gpu:'Graphics card',motherboard:'Motherboard',aio:'Liquid cooling',fan:'Cooling',ram:'Memory',strip:'LED tape',monitor:'Screen',mat:'Mouse pad',light:'Lighting',headset:'Headset',stand:'Headset stand',gamepad:'Gamepad',speaker:'Speaker',virtual:'Virtual',storage:'Storage',controller:'RGB controller',case:'Case lighting'}
 function defaultSample(d:Device){
  const k=kind(d)
  if(k==='gpu'||d.count<=1)return 'vivid'
- if(k==='fan')return 'ring'
+ if(k==='fan'||k==='aio')return 'ring'
  if(k==='ram')return 'vertical'
  if(k==='mat'||k==='monitor')return 'edge'
  if(k==='strip'||k==='motherboard')return 'horizontal'
@@ -61,7 +64,7 @@ function settings(d:Device,i:number,backend:Backend):Output{
  const sample=['vivid','average','map','edge','vertical','horizontal','ring'].includes(base?.sample)?base.sample:defaultSample(d)
  let route="auto"
  const preferred=saved?.preferredRoute??saved?.route??(backend==="external"?old?.route:undefined)
- if(!d.count||preferred==="once")route="once"
+ if(!d.count||d.safetyHold||/\bm[\s_-]*55\b/i.test(d.name)||preferred==="once")route="once"
  else if(preferred==="keep")route=d.keepLive?"keep":"once"
  else if(isPyro(d))route=preferred==="auto"&&(backend==="external"||d.directMode)?"auto":"once"
  else if(backend==="external")route="auto"
@@ -181,8 +184,9 @@ export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,p
  const [config,configure]=useState<Output[]>([])
  const [msg,say]=useState('')
  const [detail,details]=useState('')
- const latest=useRef({screenProject,calibrationGrid,grid,config,test,probe,routedOutputs,list})
- latest.current={screenProject,calibrationGrid,grid,config,test,probe,routedOutputs,list}
+ const deviceKeys=useMemo(()=>list.map(signature),[list])
+ const latest=useRef({screenProject,calibrationGrid,grid,config,test,probe,routedOutputs,list,deviceKeys})
+ latest.current={screenProject,calibrationGrid,grid,config,test,probe,routedOutputs,list,deviceKeys}
  const api=window.lumaCircuit
  const [zoneIndex,zoneSelect]=useState(0)
  const [zoneProbe,markZone]=useState<number|null>(null)
@@ -191,12 +195,14 @@ export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,p
  const [edit,setEdit]=useState(-1)
  const [query,search]=useState('')
  const [filter,filterBy]=useState('all')
+ const [category,setCategory]=useState('all')
+ const categories=useMemo(()=>Array.from(new Set(list.map(kind))),[list])
  const [watch,watchForClear]=useState(false)
  const blocked=!!engine?.conflicts?.length
  const [lost,setLost]=useState(false)
- const clearFilters=()=>{search('');filterBy('all')}
+ const clearFilters=()=>{search('');filterBy('all');setCategory('all')}
  const fold=(v:string)=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
- const matches=useMemo(()=>list.map((d,i)=>(filter==='all'||(filter==='on')===ids.includes(i))&&fold(d.name+' '+deviceNames[kind(d)]+' '+(d.vendor||'')).includes(fold(query))),[list,filter,ids,query])
+ const matches=useMemo(()=>list.map((d,i)=>(category==='all'||category===kind(d))&&(filter==='all'||(filter==='on')===ids.includes(i))&&fold(d.name+' '+deviceNames[kind(d)]+' '+(d.vendor||'')).includes(fold(query))),[list,filter,ids,query,category])
  useEffect(()=>{
    if(!visible||view!=='devices'||edit<0)return
    const back=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!e.defaultPrevented&&!(e.target instanceof HTMLSelectElement)){
@@ -216,18 +222,21 @@ export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,p
    const before=previousOwners.current
    previousOwners.current=Object.fromEntries(list.map((d,i)=>[signature(d),owners[i]]))
    if(!resume||suspended.current||!Object.keys(before).length)return
-   const recovered=restoreIndices(list,desired.current).filter(i=>before[signature(list[i])]&&!owners[i]&&config[i]?.route!=='once'&&!(sending&&isPeripheral(list[i])))
+   const recovered=boundIndices(list,desired.current,readBindings(localStorage,selectionKey(backend))).filter(i=>before[signature(list[i])]&&!owners[i]&&config[i]?.route!=='once'&&!(sending&&isPeripheral(list[i])))
    if(recovered.length)select(current=>Array.from(new Set([...current,...recovered])))
  },[owners,list,config,resume,sending])
  useEffect(()=>{
    if(ids.some(i=>owners[i])){select(ids.filter(i=>!owners[i]));markZone(null);locate(null)}
  },[owners,ids])
+ const bindings=useMemo(()=>readBindings(localStorage,selectionKey(backend)),[backend,list,ids,remembered])
  const active=ids.length>0
+ useEffect(()=>{void api?.releaseRgb?.(ids).catch(()=>{})},[api,ids])
+ useEffect(()=>{if(list.length)refreshUsbInventory()},[list])
  const pyroActive=managed&&ids.some(i=>list[i]&&isPyro(list[i]))
  useEffect(()=>{localStorage.setItem('lc82-output-fps',String(fps))},[fps])
  useEffect(()=>{if(!previewVisible||!pyroActive||!api?.getRgbStats){setSdkRates({});return}let live=true;const poll=async()=>{try{const stats=await api.getRgbStats!();if(live)setSdkRates(stats)}catch{}};void poll();const t=setInterval(poll,1000);return()=>{live=false;clearInterval(t)}},[previewVisible,pyroActive,api])
  const engineRefresh=async()=>{try{const data=await api?.engineStatus?.();if(data)setEngine(prev=>JSON.stringify(prev)===JSON.stringify(data)?prev:data)}catch{}}
- useEffect(()=>{if(!api?.engineStatus)return;void engineRefresh();if(!managed&&!engineBusy&&!engine?.running)return;const t=window.setInterval(engineRefresh,1500);return()=>clearInterval(t)},[api,managed,engineBusy,engine?.running])
+ useEffect(()=>{if(!api?.engineStatus)return;void engineRefresh();if(!managed&&!engineBusy&&!engine?.running)return;const t=window.setInterval(engineRefresh,previewVisible||engineBusy?1500:5000);return()=>clearInterval(t)},[api,managed,engineBusy,engine?.running,previewVisible])
  async function setupEngine(source:"download"|"import",guided=false,repair=false){
    setEngineBusy(true);setEngineNote("")
    if(guided&&!active&&!list.length&&!sending){retry.current=-1;resumed.current=true}
@@ -291,17 +300,38 @@ export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,p
    say(requested==="managed"?"Not available. Checks conflicts in ”Engine and Outputs”.":String(e).includes("ECONNREFUSED")?'Connection refused on 127.0.0.1:'+port+'. Starts the SDK server in OpenRGB.':
      'OpenRGB connection interrupted. Checks the SDK server and restarts detection.')
  }
- useEffect(()=>api?.onLost(()=>{reset();setLost(true);say('Disrupted connection or modified hardware.');reconnectAfterLoss.current()}),[api])
+ useEffect(()=>api?.onLost(()=>{reset();setLost(true);say('Disrupted connection or modified hardware.');refreshUsbInventory();reconnectAfterLoss.current()}),[api])
  useEffect(()=>{
    if(!active||!api)return
    let pending=false,live=true,first=true
+   const gate=createFrameGate()
    const timer=setInterval(async()=>{
      if(pending||rescanning.current)return
      pending=true
      try{
-       const {screenProject,calibrationGrid,grid,config,test,probe,routedOutputs,list}=latest.current
+       const {screenProject,calibrationGrid,grid,config,test,probe,routedOutputs,list,deviceKeys}=latest.current
+       const zone=zoneRef.current,preview=previewRef.current
+       const inputs=[screenProject,calibrationGrid,grid,config,test,probe,routedOutputs,list,zone.edit,zone.zoneProbe,preview]
+       const now=window.performance.now()
+       if(api.sendFrameTracked&&!gate.shouldSend(inputs,now))return
        const frame=test?grid.map(row=>row.map(()=>colorTest(test))):grid
-       const sent=await api.sendFrame(ids,frame,test?config.map(c=>({...c,zones:undefined,level:100})):config.map((c,i)=>(calibrationGrid&&list[i]&&kind(list[i])==='keyboard'?{...c,sample:'map',level:100,zones:undefined,zoneProbe:null,gridOverride:calibrationGrid}:{...c,zoneProbe:i===zoneRef.current.edit?zoneRef.current.zoneProbe:null,gridOverride:screenProject&&kind(list[i])==="keyboard"&&c.sample==="map"?screenProject(routedOutputs[signature(list[i])]||routedOutputs.__primary||grid):routedOutputs[signature(list[i])]||routedOutputs.__primary})),probe,previewRef.current)
+       // Reuse a screen projection when multiple keyboards share the same source.
+       // Stored device signatures are computed once per discovery, not per frame.
+       const projected=new Map<Grid,Grid>()
+       const output=config.map((c,i)=>{
+         if(test)return {...c,zones:undefined,level:100}
+         if(calibrationGrid&&list[i]&&kind(list[i])==='keyboard')return {...c,sample:'map',level:100,zones:undefined,zoneProbe:null,gridOverride:calibrationGrid}
+         let source=routedOutputs[deviceKeys[i]]||routedOutputs.__primary
+         if(screenProject&&kind(list[i])==='keyboard'&&c.sample==='map'){
+           const input=source||grid
+           if(!projected.has(input))projected.set(input,screenProject(input))
+           source=projected.get(input)!
+         }
+         return {...c,zoneProbe:i===zone.edit?zone.zoneProbe:null,gridOverride:source}
+       })
+       const result=api.sendFrameTracked?await api.sendFrameTracked(ids,frame,output,probe,preview):null
+       const sent=result?result.frames:await api.sendFrame(ids,frame,output,probe,preview)
+       if(result)gate.complete(inputs,window.performance.now(),result.settled)
        if(live&&sent&&previewRef.current)setFrames(old=>samePreviewFrames(old,sent)?old:sent)
        if(first&&live){record('RGB output active · '+ids.length+' devices at up to '+Math.min(fps,performance.openCap)+' FPS');say('Click on a device to adjust its light.');first=false}
      }catch(e){if(live&&!rescanning.current){error(e);reconnectAfterLoss.current()}}
@@ -312,8 +342,10 @@ export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,p
  function remember(next:number[]){
   const keep=next.map(i=>signature(list[i]))
   // Toggling one device must not forget a missing or temporarily reserved one.
-  const unavailable=desired.current.filter(key=>!list.some((d,i)=>signature(d)===key&&!owners[i]&&config[i]?.route!=='once'))
+  const unavailable=desired.current.filter(key=>!list.some((d,i)=>signature(d)===key&&
+    (!bindings[key]||bindings[key]===d.controllerKey)&&!owners[i]&&config[i]?.route!=='once'))
   desired.current=Array.from(new Set([...keep,...unavailable]))
+  saveBindings(localStorage,selectionKey(backend),list,desired.current,next)
   localStorage.setItem(selectionKey(backend),JSON.stringify(desired.current));countSaved(desired.current.length)
  }
  useEffect(()=>{localStorage.setItem('lc70-resume',String(resume))},[resume])
@@ -352,16 +384,21 @@ export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,p
        if(!current())return
        const cfg=result.map((d,i)=>settings(d,i,backend))
        const wantSignal=!managed&&localStorage.getItem('lc70-signal-wanted')==='true'
-       const match=restoreIndices(result,desired.current).filter(i=>result[i].count>0&&cfg[i].route!=='once'&&!(wantSignal&&isPeripheral(result[i])))
+       const match=boundIndices(result,desired.current,readBindings(localStorage,selectionKey(backend))).filter(i=>result[i].count>0&&cfg[i].route!=='once'&&!(wantSignal&&isPeripheral(result[i])))
        const incomplete=desired.current.some(key=>{
          const found=result.filter(d=>signature(d)===key)
          return !found.length||(found.length===1&&cfg[result.indexOf(found[0])].route==='once'&&cfg[result.indexOf(found[0])].preferredRoute==='keep')
        })
        if(incomplete&&late<2){
+         if(match.length){
+           saveBindings(localStorage,selectionKey(backend),result,desired.current,match)
+           configure(cfg);setList(result);select(match)
+         }
          later([1800,3500][late++],'Equipment under start-up · new detection '+late+'/2')
          return
        }
        noteRetry('');setLost(false);details('');autoReady.current=!incomplete||late>=5
+       saveBindings(localStorage,selectionKey(backend),result,desired.current,match)
        configure(cfg);setList(result);select(match)
        say(match.length===desired.current.length?'Restored selection.':match.length+' sur '+desired.current.length+' Reactivated devices. Checks devices that are absent or double.')
        if(incomplete&&late<5){
@@ -406,7 +443,8 @@ export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,p
      const restored=result.map((d,i)=>settings(d,i,requested))
      configure(restored)
      if(reconnect){
-       const match=restoreIndices(result,desired.current).filter(i=>result[i].count>0&&restored[i].route!=='once'&&!(sending&&isPeripheral(result[i])))
+       const match=boundIndices(result,desired.current,readBindings(localStorage,selectionKey(requested))).filter(i=>result[i].count>0&&restored[i].route!=='once'&&!(sending&&isPeripheral(result[i])))
+       saveBindings(localStorage,selectionKey(requested),result,desired.current,match)
        setList(result);select(match)
        say(match.length+' sur '+desired.current.length+' Reactivated devices. Check other devices before they are activated.')
        return
@@ -459,7 +497,7 @@ export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,p
  </div>}
  {watch&&<p role="status">Check every 3 seconds for one minute. LumaCircuit does not close any software.</p>}
  {shared.length>0&&<section className="conflicts93"><h3>Co-existence of applications</h3>
- {shared.map(f=><div key={f.title}><strong>{f.title} · {managed&&owners.includes(f.title)?'Reserved exits':engine?.running&&!blocked?'Active engine and software':'Possible cohabitation'}</strong>
+ {shared.map(f=><div key={f.title}><strong>{f.title} · {managed&&owners.includes(f.title)?'Reserved outputs':engine?.running&&!blocked?'Active engine and software':'Possible cohabitation'}</strong>
  <p>{f.tip}</p>{managed&&owners.includes(f.title)&&<small>Excluded from consignments of LumaCircuit · {list.filter((d,i)=>owners[i]===f.title).map(d=>d.name).join(' · ')}</small>}</div>)}
  <p>Open software and recognized brands guide this diagnosis. Checks generic LEDs and synchronizations between brands. Only one driver by lighting.</p></section>}
  {managed&&blocked&&<ConflictGuide names={engine!.conflicts}/>}
@@ -502,9 +540,17 @@ export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,p
  {!engineBusy&&engineNote&&!list.length&&!blocked&&<p role="status">{engineNote}</p>}
  {managed&&blocked?<div className="notice93" role="status"><strong>{watch?'Waiting for closure':'Engine on pause · checks competing RGB controllers'}</strong><button className="primary-btn" onClick={()=>openView('engine')}>See solutions</button></div>:detail&&<button className="secondary-btn" onClick={()=>openView("engine")}>Check the engine</button>}
  {!(managed&&blocked)&&<Status msg={msg} detail={detail}/>}
+ {edit<0&&categories.length>1&&<div className="hardware110">
+   <label>Device category<select aria-label="Device category" value={category} onChange={e=>setCategory(e.target.value)}>
+    <option value="all">All categories</option>{categories.map(k=><option key={k} value={k}>{deviceNames[k]}</option>)}
+   </select></label>
+   <span><b>{ids.length}</b> active outputs</span>
+   <span><b>{owners.filter(Boolean).length}</b> reserved outputs</span>
+   <span><b>{list.filter(d=>!d.count).length}</b> without accessible LEDs</span>
+ </div>}
  {edit<0&&list.length>0&&<div className="finder92">
  <label><Search size={17}/><input aria-label="Find a device" type="search" placeholder="Device name, type or brand" value={query} onChange={e=>search(e.target.value)}/></label>
- {([['all','All',list.length],['on','Assets',ids.length],['off','Inactive',list.length-ids.length]] as const).map(([v,n,c])=><button key={v} aria-pressed={filter===v} onClick={()=>filterBy(v)}>{n} <b>{c}</b></button>)}
+ {([['all','All',list.length],['on','Active',ids.length],['off','Inactive',list.length-ids.length]] as const).map(([v,n,c])=><button key={v} aria-pressed={filter===v} onClick={()=>filterBy(v)}>{n} <b>{c}</b></button>)}
  </div>}
  {edit<0&&<><PassiveDevices known={list} active={visible&&view==="devices"}/><UsbIdentify/></>}
  {list.length>0&&edit<0&&<details className="device-diagnostics"><summary>Detection details</summary><p>{list.length} SDK controllers · {list.filter(d=>d.count>0).length} with accessible LEDs · {list.filter(d=>d.scanError).length} unreadable</p><p>Missing hardware? Rescan devices. Compare with the existing OpenRGB SDK server in Compatibility mode. For unconfigured LED headers, set their LED count in OpenRGB first. Some motherboard and RAM controllers require additional Windows permissions or official drivers.</p><ul>{list.map((d,i)=><li key={i}>{d.name} · {d.count} LED · {d.modeName}{d.scanError?' · '+d.scanError:''}{owners[i]?' · '+owners[i]:''}</li>)}</ul></details>}
@@ -512,7 +558,7 @@ export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,p
  <div className={"out-list"+(edit>=0?" editing":"")}>
  {list.map((d,i)=>{
    const cfg=config[i],checked=ids.includes(i),locked=!!owners[i]||sending&&isPeripheral(d)
-   const k=kind(d),Icon=k==="gpu"?Cpu:k==="keyboard"?Keyboard:k==="mouse"?Mouse:k==="ram"?MemoryStick:k==="fan"?Fan:k==="motherboard"?Cpu:Lightbulb
+   const k=kind(d),Icon=k==="gpu"?Cpu:k==="keyboard"?Keyboard:k==="mouse"?Mouse:k==="ram"?MemoryStick:(k==="fan"||k==="aio")?Fan:k==="motherboard"?Cpu:Lightbulb
    if(edit>=0?edit!==i:!matches[i])return null
    const zones=d.zones||[],z=zones[zoneIndex],stored=cfg.zones?.[zoneIndex]
    const opt:ZoneOption=stored&&stored.name===z?.name&&stored.start===z.start&&stored.count===z.count?stored:z
@@ -526,15 +572,16 @@ export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,p
       retry.current=-1;noteRetry('');suspended.current=false;markZone(null);select(next);remember(next);setTest("");locate(null);say('');details('')
     }}/><span/></label></div>
     <div className="deck-meta">{deviceNames[k]} · {d.count} LED {zones.length>1?"· "+zones.length+" zones ":""}· {locked?"Reserved for "+(owners[i]||"SignalRGB"):d.scanError?d.scanError:!d.count?"No LEDs accessible":checked?"Assets":cfg.route==="once"?"Fixed test only":"Inactive"}</div>
+    {!checked&&!locked&&bindings[deviceKeys[i]]&&bindings[deviceKeys[i]]!==d.controllerKey&&<small role="status">Hardware or zones changed. Check this device before enabling it again.</small>}
     {edit<0?<><button className={"art "+k} aria-label={"Configure "+d.name} onClick={()=>openView("devices",i)}>
     <div className="silhouette" aria-hidden="true" style={{color:colors[0]}}>
-    {k==="keyboard"?Array.from({length:72},(_,j)=><i key={j} style={{background:colors[j%8]}}/>):k==="gpu"?<><Fan/><Fan/></>:k==="mouse"?<i style={{background:colors[0]}}/>:k==='fan'?<div className="fan92" style={{background:colors.length?'conic-gradient('+[...colors,colors[0]].join(',')+')':undefined}}><Fan size={52}/></div>:k==='ram'||k==='strip'?<div className={'bars92 '+(k==='ram'?'ram':'ribbon')}>{Array.from({length:8},(_,j)=><i key={j} style={{background:colors[j]}}/>)}</div>:k==='mat'||k==='monitor'?<div className={'edge92 '+k} style={{background:colors.length?'conic-gradient('+[...colors,colors[0]].join(',')+')':undefined}}><span>{k==='mat'?<Mouse size={32}/>:null}</span></div>:<Icon size={64} strokeWidth={1.4} style={{color:colors[0]}}/>}
+    {k==="keyboard"?Array.from({length:72},(_,j)=><i key={j} style={{background:colors[j%8]}}/>):k==="gpu"?<><Fan/><Fan/></>:k==="mouse"?<i style={{background:colors[0]}}/>:(k==='fan'||k==='aio')?<div className="fan92" style={{background:colors.length?'conic-gradient('+[...colors,colors[0]].join(',')+')':undefined}}><Fan size={52}/></div>:k==='ram'||k==='strip'?<div className={'bars92 '+(k==='ram'?'ram':'ribbon')}>{Array.from({length:8},(_,j)=><i key={j} style={{background:colors[j]}}/>)}</div>:k==='mat'||k==='monitor'?<div className={'edge92 '+k} style={{background:colors.length?'conic-gradient('+[...colors,colors[0]].join(',')+')':undefined}}><span>{k==='mat'?<Mouse size={32}/>:null}</span></div>:<Icon size={64} strokeWidth={1.4} style={{color:colors[0]}}/>}
     </div><span className="strip" style={{background:colors.length?"linear-gradient(90deg,"+colors.join(",")+")":undefined}}/>
     </button>
     <button className="deck-settings" onClick={()=>openView("devices",i)} aria-label={"Settings for "+d.name}><SlidersHorizontal size={16}/>{cfg.route==="once"?"Test and Configure":"Adjustments"}<span>{cfg.level} %</span></button></>:<>
     
     {locked?<p>This device remains under the control of {owners[i]||'SignalRGB'}. To change, release its LEDs and then restart the detection.</p>:<>
-    {checked&&colors.length>0&&<div className="live92" aria-label="Output Overview"><span>Release in progress</span><i style={{background:'linear-gradient(90deg,'+colors.join(',')+')'}}/></div>}
+    {checked&&colors.length>0&&<div className="live92" aria-label="Output Overview"><span>Sending colors</span><i style={{background:'linear-gradient(90deg,'+colors.join(',')+')'}}/></div>}
     <p>Detection mode · {d.modeName||'Unknown'}</p>{managed&&<small>{d.count===0?"Detected · no LED exposed":d.directMode?"Direct animation announced by the engine":d.keepLive?"Animation in the current mode":"Detected · animation not announced"}. {isPyro(d)?"On the Pyro, starts at 5 i/s and gradually increases.":""}</small>}
     {cfg.preferredRoute==="keep"&&!d.keepLive&&<p role="status">The current mode no longer allows the preserved animation. Your choice remains stored for the next compatible detection.</p>}
     {d.keepLive&&!checked&&cfg.route!=='keep'&&<div className="notice93"><span>To track the effects without changing the hardware mode, choose ”Keep Mode · Animation”.</span><button className="secondary-btn" disabled={busy} onClick={()=>update(i,{route:'keep'})}>Use this mode</button></div>}
@@ -557,18 +604,24 @@ export function Bridge({screenProject,calibrationGrid,resume,setResume,onSetup,p
     <Level value={cfg.level} change={level=>update(i,{level})}/>
     {z&&<section className="zone-studio">
      <header><Lightbulb size={18}/><h3>Light zones</h3><span>{zoneIndex+1} / {zones.length}</span></header>
-     <label>Area to be settled<select aria-label="Area to be settled" value={zoneIndex} onChange={e=>{markZone(null);zoneSelect(+e.target.value)}}>{zones.map((v,n)=><option key={n} value={n}>{v.name} · {v.count} LED</option>)}</select></label>
+     <label>Zone to adjust<select aria-label="Zone to adjust" value={zoneIndex} onChange={e=>{markZone(null);zoneSelect(+e.target.value)}}>{zones.map((v,n)=><option key={n} value={n}>{v.name} · {v.count} LED</option>)}</select></label>
      <div className="zone-line">{zones.map((v,n)=><button key={n} aria-label={"Select "+v.name} aria-pressed={zoneIndex===n} style={{flexGrow:v.count}} onClick={()=>{markZone(null);zoneSelect(n)}}>{n+1}</button>)}</div>
      <div className="out-buttons"><button className="secondary-btn" disabled={!checked||!!probe||!!test} onClick={()=>markZone(zoneProbe===null?zoneIndex:null)}>{zoneProbe===null?"Identify in turquoise · 2 s":"Stop the marker"}</button>
      {zones.length>1&&<button className="secondary-btn" onClick={()=>{markZone(null);zoneSelect((zoneIndex+1)%zones.length)}}>Next area</button>}</div>
      {!checked&&<small>Enables the device to identify an area.</small>}
      <label className="choice"><input type="checkbox" checked={!opt.disabled} onChange={e=>saveZone({disabled:!e.target.checked})}/> Enable this zone</label>
+     {z.count>1&&k!=='keyboard'&&<label>Zone layout<select aria-label="Zone layout" value={opt.sample||''} disabled={!!opt.color||!!opt.disabled} onChange={e=>saveZone({sample:e.target.value||undefined})}>
+       <option value="">Follow device layout</option>
+       <option value="ring">Ring · fan</option><option value="horizontal">Horizontal · LED ribbon</option>
+       <option value="vertical">Vertical · memory</option><option value="edge">Contour · screen or carpet</option>
+     </select></label>}
      <label className="out-level">Intensity of the zone · {opt.level??100} %<input aria-label="Intensity of the area" type="range" min="0" max="100" value={opt.level??100} onChange={e=>saveZone({level:+e.target.value})}/></label>
-     <label className="choice"><input type="checkbox" checked={!!opt.color} onChange={e=>saveZone({color:e.target.checked?"#43d6bf":undefined})}/>Fixed color for this area</label>
+     <label className="choice"><input type="checkbox" checked={!!opt.color} onChange={e=>saveZone({color:e.target.checked?"#43d6bf":undefined})}/>Fixed color for this zone</label>
      {opt.color&&<input aria-label="Color of the area" type="color" value={opt.color} onChange={e=>saveZone({color:e.target.value})}/>}
-     {z.count>1&&!["average","vivid"].includes(cfg.sample)&&!opt.color&&<label className="choice"><input type="checkbox" checked={!!opt.reverse} onChange={e=>saveZone({reverse:e.target.checked})}/>Reverse the meaning of LEDs</label>}
+     {z.count>1&&!["average","vivid"].includes(opt.sample||cfg.sample)&&!opt.color&&<label className="choice"><input type="checkbox" checked={!!opt.reverse} onChange={e=>saveZone({reverse:e.target.checked})}/>Reverse LED order</label>}
      <button className="text-button" onClick={()=>{markZone(null);update(i,{zones:{...cfg.zones,[zoneIndex]:z}})}}>Reset this area</button>
     </section>}
+    {d.count>0&&d.zoneInfo?.some(area=>area.count===0&&!!area.max)&&<div className="notice93"><span>Unconfigured LED headers</span><ul>{d.zoneInfo.filter(area=>area.count===0&&!!area.max).map((area,j)=><li key={j}>{area.name} · {area.min??0}–{area.max} LED</li>)}</ul><small>Check the actual strip length in OpenRGB, then rescan. Do not guess the LED count.</small></div>}
     {!z&&d.count>0&&<small>Unavailable areas are cut · whole device is set.</small>}{!d.count&&d.zoneInfo?.length?<div>{d.zoneInfo.map((area,j)=><p key={j}>{area.name} · {area.count} LED {area.max?(' · '+area.min+'–'+area.max+' supported'):''}</p>)}<p>Configure LED counts in the existing OpenRGB interface, then rescan.</p></div>:null}
     <label>Screen associated with {d.name}<select aria-label={'Screen associated with '+d.name} value={routes.devices[signature(d)]||'primary'} onChange={e=>setRoutes({...routes,devices:{...routes.devices,[signature(d)]:e.target.value}})}>{routeChoices(screens).map(v=><option key={v.id} value={v.id}>{v.name}</option>)}{routes.devices[signature(d)]&&!routeChoices(screens).some(v=>v.id===routes.devices[signature(d)])&&<option value={routes.devices[signature(d)]}>Registered screen (absent)</option>}</select></label>
     <label>Colors<select aria-label={"Colours of "+d.name} value={cfg.sample} onChange={e=>{locate(null);update(i,{sample:e.target.value})}}>

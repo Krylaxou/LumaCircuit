@@ -40,6 +40,8 @@ declare global {
       scan(port:number,backend?:"external"|"managed",refresh?:boolean):Promise<import("./Align").Device[]>;
       once(i:number,grid:number[][][],cfg:unknown):Promise<string>;
       getRgbStats?():Promise<Record<number,number>>;
+      releaseRgb?(ids:number[]):Promise<void>;
+      sendFrameTracked?(ids:number[],grid:number[][][],settings:unknown,probe:unknown,preview?:boolean):Promise<{settled:boolean;frames?:Record<number,{red:number,green:number,blue:number}[]>}>;
       sendFrame(ids:number[]|"signal",grid:number[][][],settings:unknown,probe:unknown,preview?:boolean):Promise<void|Record<number,{red:number,green:number,blue:number}[]>>;
       installEffect(legacy?:boolean|string):Promise<void>;
       disconnect():Promise<void>;

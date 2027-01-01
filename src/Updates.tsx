@@ -39,7 +39,7 @@ export const Updates=memo(function Updates(){
  <button className="nav-item" onClick={()=>modal.current?.showModal()}><ArrowDownToLine size={19}/>Updates{result?.status==='available'&&<b className="update-dot" aria-label="New version">●</b>}</button>
  <dialog className="update97" ref={modal} aria-labelledby="update-title">
   <div className="update-head"><h2 id="update-title">Updates</h2><button className="icon-btn" onClick={()=>modal.current?.close()} aria-label="Close Updates"><X size={20}/></button></div>
-  <div className="update-id"><img src="./lumacircuit.png" width="50" height="50" alt=""/><div><strong>LumaCircuit {api?.appVersion||'0.10.3'}</strong><small>Windows 64 bits · stable versions</small></div></div>
+  <div className="update-id"><img src="./lumacircuit.png" width="50" height="50" alt=""/><div><strong>LumaCircuit {api?.appVersion||'0.11.0'}</strong><small>Windows 64 bits · stable versions</small></div></div>
   <div role="status" className="update-result">
    {phase==='checking'?'Search in progress...':phase==='downloading'?<>Downloading · {progress} %<progress max="100" value={progress}/></>:phase==='ready'?<><strong>Checked and ready file</strong><p>Leaves LumaCircuit from its icon near the clock, then opens the selected installer in Downloads. Your profiles and calibration remain on the PC.</p></>:error||(
      result?.status==='current'?'You have the latest stable version or a newer version.':

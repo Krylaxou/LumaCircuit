@@ -1,3 +1,26 @@
+## 0.11.0 — Matériel et compatibilité (version de test)
+
+- Filtre par catégorie et compteurs de sorties actives, réservées ou sans LED accessible. Reconnaissance élargie des noms de contrôleurs et systèmes de refroidissement. La présence USB seule ne garantit pas la compatibilité RGB.
+- Disposition par zone sur les contrôleurs compatibles hors clavier, avec anneau, ruban horizontal, mémoire verticale ou contour. Signalement des connecteurs sans LED configurée, sans modifier leur longueur.
+- Restauration des anciennes sélections sans modification du format des profils. En cas de changement détecté de périphérique ou de zones, vérifier le matériel avant de réactiver sa sortie. Une correspondance exacte dépend des informations fournies par le moteur.
+- Reprise anticipée des appareils disponibles pendant le démarrage. En mode géré, les éclairages reconnus comme associés à NZXT CAM ou Lian Li L-Connect sont réservés au logiciel concerné. Les protections des entrées et du refroidissement sont conservées.
+- Validation physique Windows en attente.
+
+## 0.10.5 — Performances (candidat de test)
+
+- Envois SDK inchangés espacés uniquement après confirmation, avec battement régulier et cadence normale pour les nouveaux effets.
+- Réutilisation des échantillons écran identiques, suppression de l’analyse audio redondante pendant la lecture native.
+- Capture vidéo inutilisée limitée à 5 FPS en arrière-plan lorsque Windows le permet ; cadence normale restaurée si nécessaire.
+- Respect des profils, des protections matérielles et du calibrage. Gains CPU/RAM à mesurer sur Windows.
+
+## 0.10.4 — Matériel et stabilité (candidat de test)
+
+- Vérification SDK en lecture seule : changement de contrôleur à nombre identique ou modification de cartographie, même si une notification est perdue.
+- Libération de la dernière sortie désactivée sans modifier ses LED ; test lumineux ponctuel de nouveau disponible.
+- Actualisation de l’inventaire USB partagé à la perte et à la redétection matérielles.
+- Mise en cache des signatures et réutilisation des projections écran identiques, sans ralentir la cadence RGB.
+- Protection M55, règles de cohabitation et profils maintenus ; aucun pilote USB expérimental.
+
 ## 0.10.3 — Détection USB et diagnostic
 
 - Affichage des périphériques USB sans sortie RGB active et rapport de propriétés USB en lecture seule.

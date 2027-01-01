@@ -1,5 +1,5 @@
 export type Zone={name:string,start:number,count:number}
-export type Device={usbId?:string,safetyHold?:boolean,scanError?:string,zoneInfo?:{name:string,count:number,min?:number,max?:number}[],calibration?:{lang:string|null,recognized:number,pad:number,recommended:boolean},zones?:Zone[],modeName:string,keepLive:boolean,directMode?:boolean,type?:number,vendor?:string,name:string,count:number,names:string[],layouts:Record<string,number[][]>}
+export type Device={controllerKey?:string,usbId?:string,safetyHold?:boolean,scanError?:string,zoneInfo?:{name:string,count:number,min?:number,max?:number}[],calibration?:{lang:string|null,recognized:number,pad:number,recommended:boolean},zones?:Zone[],modeName:string,keepLive:boolean,directMode?:boolean,type?:number,vendor?:string,name:string,count:number,names:string[],layouts:Record<string,number[][]>}
 export type Config={previousMode?:string,mode:string,patch:Record<string,number[]>}
 export type Probe={device:number,led:number}|null
 export function Align({device,id,cfg,save,probe,locate,keys}:{

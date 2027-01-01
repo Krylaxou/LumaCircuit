@@ -25,8 +25,9 @@ import {
 } from "lucide-react";
 import { hslToRgb, mix, rgbToCss, type RGB } from "./engine/color";
 import { readAudioLevels, envelope, demoAudio, silence, ranges, defaultFrequencyColors, type AudioLevels } from "./engine/audio";
-import {profiles,performanceMode,type PerformanceMode} from "./engine/performance"
+import {captureRate,profiles,performanceMode,type PerformanceMode} from "./engine/performance"
 import { sampleAverageColor, sampleKeyboardColors } from "./engine/screen";
+import {smoothColor,smoothGrid,smoothSamples} from "./engine/sampleState";
 
 type Mode = "screen" | "audio" | "reactive" | "wave";
 type KeyDef = { label: string; width?: number; code?: string };
@@ -156,6 +157,7 @@ function App() {
   const [screenName, setScreenName] = useState("No screen captured");
   const [trackReady, setAudioReady] = useState(false);
   const playback=usePlayback(mode==='audio',opts.attack,opts.release)
+  const playbackRef=useRef(playback.on);playbackRef.current=playback.on
   const audioReady=playback.on?playback.ready:trackReady
   const playbackControl=mode==='audio'&&window.lumaCircuit?.playback&&<div><button className="secondary-btn" onClick={()=>{setDemo(false);playback.set(!playback.on)}}>{playback.on?'Stop Windows audio':'Listen to Windows audio'}</button> <small role="status">{playback.on||!playback.ready?playback.message:''}</small></div>
   const [capturePickerOpen, setCapturePickerOpen] = useState(false);
@@ -390,20 +392,20 @@ function App() {
       if ((visibleRef.current||mode==="screen")&&videoRef.current && now - lastScreenSample.current > (mode==='screen'?profile.screenEvery:500)) {
         try {
           const c = sampleAverageColor(videoRef.current);
-          if(c)setScreenColor(prev => mix(prev,c,1-smooth.current*.0095))
+          if(c)setScreenColor(prev => smoothColor(prev,c,1-smooth.current*.0095))
           if(mode==='screen'){
             const perKey=sampleKeyboardColors(videoRef.current,regionsRef.current,shape.current===boards[1]?22.5:18.25,profile.screenWidth,profile.screenHeight)
             if(perKey){
               const samplesNow:Samples={[primaryId.current]:perKey}
               for(const [id,e] of extraVideos.current){const next=sampleKeyboardColors(e.video,regionsRef.current,shape.current===boards[1]?22.5:18.25,profile.screenWidth,profile.screenHeight);if(next)samplesNow[id]=next}
-              setSamples(old=>Object.fromEntries(Object.entries(samplesNow).map(([id,g])=>[id,g.map((row,i)=>row.map((v,j)=>mix(old[id]?.[i]?.[j]??v,v,1-smooth.current*.0095)))])))
-              setScreenKeyColors(old=>perKey.map((r,i)=>r.map((v,j)=>mix(old[i]?.[j]??v,v,1-smooth.current*.0095))))
+              setSamples(old=>smoothSamples(old,samplesNow,1-smooth.current*.0095))
+              setScreenKeyColors(old=>smoothGrid(old,perKey,1-smooth.current*.0095))
             }
           }
         } catch { /* Frame temporarily unavailable. */ }
         lastScreenSample.current=now
       }
-      if(analyserRef.current&&(mode==="audio"||visibleRef.current)){
+      if(analyserRef.current&&!playbackRef.current&&(mode==="audio"||visibleRef.current)){
         analyserRef.current.smoothingTimeConstant=smooth.current*.009
 
         const analyser=analyserRef.current
@@ -413,7 +415,8 @@ function App() {
         audioEnvelope.current=envelope(audioEnvelope.current,readAudioLevels(analyser),dt,opts.attack,opts.release)
         setAudio(audioEnvelope.current)
       }
-      rafRef.current = window.setTimeout(()=>tick(performance.now()),1000/runtime.current.profile.hz);
+      const idle=!visibleRef.current&&mode!=="screen"&&(mode!=="audio"||playbackRef.current||!analyserRef.current)
+      rafRef.current = window.setTimeout(()=>tick(performance.now()),idle?250:1000/runtime.current.profile.hz);
     };
     rafRef.current = window.setTimeout(()=>tick(performance.now()),1000/runtime.current.profile.hz);
   };
@@ -424,8 +427,8 @@ function App() {
 
   useEffect(()=>{
     const streams=[screenStreamRef.current,...Array.from(extraVideos.current.values(),e=>e.stream)]
-    for(const stream of streams){const track=stream?.getVideoTracks()[0];if(track)track.applyConstraints({frameRate:{ideal:Math.min(30,profile.hz),max:Math.min(60,profile.hz)}}).catch(()=>undefined)}
-  },[perf,active])
+    for(const stream of streams){const track=stream?.getVideoTracks()[0];if(track)track.applyConstraints({frameRate:captureRate(profile,mode,visibleUI)}).catch(()=>undefined)}
+  },[perf,active,mode,visibleUI,screens.length])
   const stopCapture = () => {
     localStorage.removeItem("lc70-capture-sources");disposeCapture();
     setActive(false);
@@ -682,7 +685,7 @@ function App() {
       <aside className="sidebar">
         <div className="brand">
           <img className="brand-mark" src="./lumacircuit.png" alt=""/>
-          <div><strong>LumaCircuit</strong><span>0.10.3 · Studio RGB</span></div>
+          <div><strong>LumaCircuit</strong><span>0.11.0 · Studio RGB</span></div>
         </div>
         <nav aria-label="Main navigation">
           {simple?<button className={'nav-item '+(!hardware?'selected':'')} onClick={()=>view(true)}><Sparkles size={19}/> My lighting</button>:<>
@@ -829,7 +832,7 @@ function App() {
           </section>
           <Bridge screenProject={screenProject} resume={resumeOutputs} setResume={setResumeOutputs} onSetup={detected} previewVisible={visibleUI} visible={hardware} performance={profile} onPreview={setHardwarePreview} routes={routes} setRoutes={setRoutes} screens={screens} calibrationGrid={spot?shown:null} routedOutputs={routedOutputs} grid={grid} signalGrid={signalGrid} keys={keyLabels}/>
         </div>
-        <footer className="footer"><span>LumaCircuit 0.10.3</span><span>Local processing · Windows</span></footer>
+        <footer className="footer"><span>LumaCircuit 0.11.0</span><span>Local processing · Windows</span></footer>
       </main>
 
       {capturePickerOpen && (

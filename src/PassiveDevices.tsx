@@ -18,6 +18,13 @@ function read(force=false){
  pending=api().then(v=>{last=v;lastAt=Date.now();listeners.forEach(fn=>fn(v));return v}).finally(()=>{pending=null})
  return pending
 }
+// Only refresh on SDK discovery/loss; coalesce rapid notifications and share
+// one Windows read between the inventory panel and preview.
+let refreshTimer:number|undefined
+export function refreshUsbInventory(){
+ if(refreshTimer!==undefined)window.clearTimeout(refreshTimer)
+ refreshTimer=window.setTimeout(()=>{refreshTimer=undefined;if(listeners.size)void read(true).catch(()=>{})},350)
+}
 export function useUsbInventory(active=true){
  const [usb,setUsb]=useState<UsbDevice[]>(last||[]),[busy,setBusy]=useState(false),[error,setError]=useState(false)
  async function scan(force=true){setBusy(true);setError(false);try{setUsb(await read(force))}catch{setError(true)}finally{setBusy(false)}}

@@ -2,7 +2,7 @@ function validGrid(grid){return !(!Array.isArray(grid)||grid.length!==6||grid.so
         row.some(p=>!Array.isArray(p)||p.length!==3||p.some(x=>!Number.isInteger(x)||x<0||x>255))))}
 const {Client}=require('openrgb-sdk')
 const {layout,mapPixels,analyze}=require('./mapping.cjs')
-const {enumerate,observeDeviceList,m55SafetyHold,describeController,sameController}=require('./controller-scan.cjs')
+const {enumerate,observeDeviceList,m55SafetyHold,describeController,sameController,inventoryAudit}=require('./controller-scan.cjs')
 function capability(d){
  const m=d.modes?.[d.activeMode], modeName=m?.name||'Unknown'
  const keepLive=!!m&&!(m.flags&512)&&(/^(direct|custom)$/i.test(modeName)||(/^static$/i.test(modeName)&&(m.flags&256)!==0&&(m.flags&32)!==0))
@@ -44,10 +44,16 @@ function outputPixels(device,grid,cfg={},probe=-1){
   const factor=valid&&opt.disabled?0:valid&&Number.isFinite(opt.level)?Math.min(100,Math.max(0,opt.level))/100:1
   const fixed=valid&&/^#[a-f0-9]{6}$/i.test(opt.color||'')?parseInt(opt.color.slice(1),16):null
   const master=Number.isFinite(cfg.level)?Math.min(100,Math.max(0,cfg.level))/100:1
+  const custom=!identify&&valid&&fixed===null&&patterns.includes(opt.sample)&&opt.sample!==cfg.sample
+  const local=custom?projectZone(z,grid,opt.sample):null
   for(let n=0;n<z.count;n++){
    const j=z.start+n
    if(identify){pixels[j]=index===cfg.zoneProbe?{red:0,green:156,blue:146}:{red:0,green:0,blue:0};continue}
-   const p=fixed===null?pixels[j]:{red:(fixed>>16)*master,green:((fixed>>8)&255)*master,blue:(fixed&255)*master}
+   let p=fixed===null?pixels[j]:{red:(fixed>>16)*master,green:((fixed>>8)&255)*master,blue:(fixed&255)*master}
+   if(local){
+    const [y,x]=local[n],rgb=grid[y][x]
+    p={red:Math.round(rgb[0]*master),green:Math.round(rgb[1]*master),blue:Math.round(rgb[2]*master)}
+   }
    pixels[j]={red:Math.round(p.red*factor),green:Math.round(p.green*factor),blue:Math.round(p.blue*factor)}
   }
   if(!identify&&valid&&opt.reverse){const rev=pixels.slice(z.start,z.start+z.count).reverse();rev.forEach((v,n)=>pixels[z.start+n]=v)}
@@ -57,6 +63,36 @@ function outputPixels(device,grid,cfg={},probe=-1){
 // Geometry is independent of frame colour. Cache only the latest plan per device.
 const plans=new WeakMap()
 const patterns=['ring','horizontal','vertical','edge']
+// Only retain a bounded set of geometry plans, never live colours or devices.
+const zonePlans=new Map()
+function projectZone(z,grid,sample){
+ const key=sample+'|'+z.count+'|'+grid.map(row=>row.length).join(',')
+ if(zonePlans.has(key))return zonePlans.get(key)
+ const points=[]
+   for(let j=0;j<z.count;j++){
+    const t=z.count===1?.5:j/(z.count-1)
+    let u=.5,v=.5
+    if(z.count>1){
+     if(sample==='horizontal')u=t
+     if(sample==='vertical')v=t
+     if(sample==='ring'){
+      const a=2*Math.PI*j/z.count
+      u+=.5*Math.sin(a);v-=.5*Math.cos(a)
+     }
+     if(sample==='edge'){
+      const s=4*j/z.count
+      ;[u,v]=s<1?[s,0]:s<2?[1,s-1]:s<3?[3-s,1]:[0,4-s]
+     }
+    }
+    const y=Math.round(v*(grid.length-1)+1e-10)
+    points.push([y,Math.round(u*(grid[y].length-1)+1e-10)])
+   }
+ if(z.count<=2048){
+  if(zonePlans.size>=48)zonePlans.delete(zonePlans.keys().next().value)
+  zonePlans.set(key,points)
+ }
+ return points
+}
 function project(device,grid,cfg,scale){
  const shape=grid.map(row=>row.length).join(',')
  let plan=plans.get(device)
@@ -66,24 +102,7 @@ function project(device,grid,cfg,scale){
   if(!zones.length)zones.push({start:0,count:device.leds.length})
   const points=[]
   for(const z of zones){
-   for(let j=0;j<z.count;j++){
-    const t=z.count===1?.5:j/(z.count-1)
-    let u=.5,v=.5
-    if(z.count>1){
-     if(cfg.sample==='horizontal')u=t
-     if(cfg.sample==='vertical')v=t
-     if(cfg.sample==='ring'){
-      const a=2*Math.PI*j/z.count
-      u+=.5*Math.sin(a);v-=.5*Math.cos(a)
-     }
-     if(cfg.sample==='edge'){
-      const s=4*j/z.count
-      ;[u,v]=s<1?[s,0]:s<2?[1,s-1]:s<3?[3-s,1]:[0,4-s]
-     }
-    }
-    const y=Math.round(v*(grid.length-1)+1e-10)
-    points.push([y,Math.round(u*(grid[y].length-1)+1e-10)])
-   }
+   for(const point of projectZone(z,grid,cfg.sample))points.push(point)
   }
   plan={key,points}
   plans.set(device,plan)
@@ -125,12 +144,12 @@ function basePixels(device,grid,cfg={},probe=-1){
 }
 function attach(win,ipc,managed){
   const last=new Map(),lastSent=new Map(),sendTimes=new Map()
-  let client,devices=[],enabled=new Set(),backend="external",scanning=false,monitor=null
+  let client,devices=[],enabled=new Set(),backend="external",scanning=false,monitor=null,inventoryCheck=null,oneShot=false
   const valid=e=>!win.isDestroyed()&&e.sender===win.webContents&&e.senderFrame===win.webContents.mainFrame
   function close(){
     const old=client
     if(monitor)clearInterval(monitor);monitor=null
-    client=null
+    client=null;inventoryCheck=null
     enabled.clear();last.clear();lastSent.clear();sendTimes.clear()
     devices=[]
     try{old?.disconnect();old?.socket?.destroy?.()}catch{/* already closed by SDK */}
@@ -171,16 +190,17 @@ function attach(win,ipc,managed){
       })
       devices=data
       // SDK list-change notifications invalidate controller indices. Count polling
-      // also catches missed notifications without writing to hardware.
-      if(typeof c.getControllerCount==='function'){
-        let pending=false
+      // and a bounded descriptor audit catch missed notifications and same-count
+      // replacements. Wait for the read before issuing a one-time test.
+      if(typeof c.getControllerCount==='function'&&typeof c.getControllerData==='function'){
+        const audit=inventoryAudit(c,data)
         monitor=setInterval(async()=>{
-          if(client!==c||pending)return
-          pending=true;let deadline
-          try{
-            const count=await Promise.race([c.getControllerCount(),new Promise((_,reject)=>{deadline=setTimeout(()=>reject(Error('SDK inventory timeout')),3000)})])
-            if(count!==devices.length)reset()
-          }catch{reset()}finally{clearTimeout(deadline);pending=false}
+          if(client!==c||inventoryCheck||oneShot||c.socket?.writableNeedDrain)return
+          let deadline
+          const check=Promise.race([audit(),new Promise((_,reject)=>{deadline=setTimeout(()=>reject(Error('SDK inventory timeout')),3000)})])
+          inventoryCheck=check
+          try{if(!await check)reset()}catch{reset()}
+          finally{clearTimeout(deadline);if(inventoryCheck===check)inventoryCheck=null}
         },5000);monitor.unref?.()
       }
       return report
@@ -192,6 +212,11 @@ function attach(win,ipc,managed){
     if(m55SafetyHold(devices[i]))throw Error('M55 RGB writes are paused while input compatibility is investigated.')
     if(!validGrid(grid))throw Error('Improper grid')
     const c=client
+    if(oneShot)throw Error('Another RGB test is underway.')
+    oneShot=true
+    try{
+    if(inventoryCheck)await inventoryCheck
+    if(c!==client||enabled.has(i))throw Error('Restart the detection.')
     let timer
     const d=await Promise.race([c.getControllerData(i),new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error('OpenRGB does not respond')),4000)})]).finally(()=>clearTimeout(timer))
     if(c!==client||enabled.has(i)||!sameController(d,devices[i]))throw Error('Restart the detection.')
@@ -205,8 +230,20 @@ function attach(win,ipc,managed){
     c.updateLeds(i,outputPixels(d,grid,cfg))
     last.delete(i)
     return capability(d).modeName
+    }finally{oneShot=false}
   })
-  ipc.handle('rgb:frame',(e,ids,grid,settings=[],probe=null,preview=true)=>{
+  function retain(ids){
+    for(const i of enabled)if(!ids.includes(i)){
+      enabled.delete(i);last.delete(i);lastSent.delete(i);sendTimes.delete(i)
+    }
+  }
+  // Release bookkeeping even when the last output was switched off. Do not
+  // send black frames or change the device mode on deselection.
+  ipc.handle('rgb:release',(e,ids)=>{
+    if(!valid(e)||!Array.isArray(ids)||ids.some(i=>!Number.isInteger(i)||i<0))throw Error('Invalid RGB selection')
+    retain(ids)
+  })
+  ipc.handle('rgb:frame',(e,ids,grid,settings=[],probe=null,preview=true,tracked=false)=>{
     const signal=ids==='signal'
     if(!valid(e)||(!signal&&!client?.isConnected))throw Error('OpenRGB disconnected')
     if((!signal&&(!Array.isArray(ids)||ids.some(i=>!Number.isInteger(i)||!devices[i]?.leds.length)))
@@ -217,8 +254,13 @@ function attach(win,ipc,managed){
     // Do not backlog USB updates behind a congested SDK socket.
     ids=ids.filter(i=>!m55SafetyHold(devices[i]))
     if(backend==='managed'&&managed?.reserved)ids=ids.filter(i=>!managed.reserved(devices[i]))
-    const report=()=>preview===false?undefined:Object.fromEntries(ids.filter(i=>last.has(i)).map(i=>[i,last.get(i)]))
-    if(client.socket?.writableNeedDrain)return report()
+    retain(ids)
+    const report=(settled)=>{
+      const frames=preview===false?undefined:Object.fromEntries(ids.filter(i=>last.has(i)).map(i=>[i,last.get(i)]))
+      return tracked===true?{settled,frames}:frames
+    }
+    if(client.socket?.writableNeedDrain||inventoryCheck||oneShot)return report(false)
+    let settled=true
     for(const i of ids){
       const route=settings[i]?.route||'auto'
       if(route==='keep'){
@@ -227,7 +269,7 @@ function attach(win,ipc,managed){
       else throw Error('One-time shipment only')
       const now=Date.now(),minInterval=minimumInterval(devices[i],backend,settings[i])
       // Skip expensive mapping for frames that cannot be sent yet.
-      if(enabled.has(i)&&now-(lastSent.get(i)||0)<minInterval)continue
+      if(enabled.has(i)&&now-(lastSent.get(i)||0)<minInterval){settled=false;continue}
       const routed=validGrid(settings[i]?.gridOverride)?settings[i].gridOverride:grid
       const pixels=outputPixels(devices[i],routed,settings[i]||{},probe?.device===i?probe.led:-1)
       if(!enabled.has(i)||!equalPixels(last.get(i),pixels)){
@@ -240,9 +282,8 @@ function attach(win,ipc,managed){
         }
       }
     }
-    for(const i of enabled)if(!ids.includes(i))sendTimes.delete(i)
     enabled=new Set(ids)
-    return report()
+    return report(settled)
   })
   ipc.handle('rgb:stats',e=>{
     if(!valid(e))throw Error('Unknown window')
@@ -250,6 +291,6 @@ function attach(win,ipc,managed){
     return Object.fromEntries([...sendTimes].filter(([i])=>enabled.has(i)).map(([i,times])=>[i,times.filter(t=>t>now-1000).length]))
   })
   ipc.handle('rgb:close',e=>{if(valid(e)){close();managed?.stop()}})
-  win.on('closed',()=>['scan','once','frame','close','install','inventory','identity','identity-details','stats'].forEach(k=>ipc.removeHandler('rgb:'+k)))
+  win.on('closed',()=>['scan','once','release','frame','close','install','inventory','identity','identity-details','stats'].forEach(k=>ipc.removeHandler('rgb:'+k)))
 }
 module.exports={equalPixels,zoneLayout,attach,mapPixels,outputPixels,minimumInterval,pyroRate}

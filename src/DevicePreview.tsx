@@ -7,6 +7,7 @@ export const emptyPreview:PreviewState={items:[],signal:false,level:100}
 const rgb=(p:Pixel)=>'rgb('+[p.red,p.green,p.blue].join(',')+')'
 const off={red:0,green:0,blue:0}
 function category(name:string,kind=''){
+ if(kind==='aio')return 'fan'
  if(['ram','strip','fan','monitor','motherboard','mat'].includes(kind))return kind
  if(kind==='mouse'||/mouse|harpoon|souris/i.test(name))return 'mouse'
  if(kind==='keyboard'||/keyboard|pyro|clavier/i.test(name))return 'keyboard'

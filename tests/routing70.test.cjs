@@ -53,3 +53,23 @@ test('main Windows startup and tray lifecycle with mocked Electron',async()=>{
  assert.equal(handlers['app:set-startup']({sender:win.webContents,senderFrame:win.webContents.mainFrame},false),false)
  tray.menu.at(-1).click();assert.equal(tray.destroyed,true);prevented=false;win.emit('close',{preventDefault(){prevented=true}});assert.equal(prevented,false)
 })
+test('binding guard migrates legacy signatures and never selects a changed controller or protected alias',()=>{
+ const {boundIndices,readBindings,saveBindings}=load('routing')
+ const db=new Map(),storage={getItem:k=>db.get(k)??null,setItem:(k,v)=>db.set(k,v)}
+ const a={name:'Generic RGB',controllerKey:'first',count:2,names:['1','2']},b={...a,controllerKey:'second'}
+ const saved=[signature(a)]
+ assert.deepEqual(boundIndices([a],saved,{}),[0])
+ saveBindings(storage,'managed',[a],saved,[0])
+ const keys=readBindings(storage,'managed')
+ assert.deepEqual(boundIndices([b],saved,keys),[])
+ assert.deepEqual(boundIndices([a,b],saved,keys),[])
+ assert.deepEqual(boundIndices([{...a,safetyHold:true}],saved,keys),[])
+ assert.deepEqual(boundIndices([{...a,name:'Other'},a],saved,keys),[1])
+ assert.deepEqual(readBindings(storage,'external'),{})
+ saveBindings(storage,'managed',[],saved,[])
+ assert.deepEqual(readBindings(storage,'managed'),keys)
+ saveBindings(storage,'managed',[b],saved,[0])
+ assert.deepEqual(boundIndices([b],saved,readBindings(storage,'managed')),[0])
+ saveBindings(storage,'managed',[],[],[])
+ assert.deepEqual(readBindings(storage,'managed'),{})
+})

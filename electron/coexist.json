@@ -4,5 +4,7 @@
  {"title":"Windows Audio","process":"^(steelseries(sonar|audio).*|sonar|dolby(access|dax.*|atmos.*)|nahimic.*|voicemeeter.*)[.]exe$","devices":"","tip":"Keep the spatial sound and your audio effects. If the viewer remains empty, check the output used by Windows and restart the capture."},
  {"title":"Corsair iCUE","process":"^(icue.*|corsair[ ._-]?service.*)[.]exe$","devices":"corsair|harpoon|vid[_: ]?1b1c","tip":"Keep iCUE for cooling, sound or macros. Leave it Corsair LEDs and disable synchronization with other brands in iCUE."},
  {"title":"ROCCAT Swarm","process":"^(roccat.*swarm.*|swarm([ _-]?ii)?(_monitor)?)[.]exe$","devices":"roccat|pyro|vid[_: ]?1e7d","tip":"To use the Pyro in LumaCircuit, leave Swarm if your macros allow, then check the conflicts again."},
- {"title":"Razer Synapse","process":"^razer[ _-]?(synapse|appengine).*[.]exe$","devices":"razer|vid[_: ]?1532","tip":"Keep Synapse for profiles and sound. Check Chroma separately and its inter-brand synchronizations."}
+ {"title":"Razer Synapse","process":"^razer[ _-]?(synapse|appengine).*[.]exe$","devices":"razer|vid[_: ]?1532","tip":"Keep Synapse for profiles and sound. Check Chroma separately and its inter-brand synchronizations."},
+ {"title":"NZXT CAM","process":"^nzxt[ _-]?cam(?:[ _-]?(?:helper|service))?[.]exe$","devices":"nzxt|kraken","tip":"Keep CAM for cooling and monitoring. Leave NZXT lighting in CAM."},
+ {"title":"Lian Li L-Connect","process":"^l[ _-]?connect[ _-]?(?:3)?(?:[ _-]?service)?[.]exe$","devices":"lian[ _-]?li|uni[ _-]?fan","tip":"Keep L-Connect for fan control. Leave Lian Li lighting in L-Connect."}
 ]

@@ -37,3 +37,45 @@ test('identical device previews avoid redundant renders while changes and remova
  assert.equal(samePreviewFrames(a,{0:a[0],3:a[2]}),false)
  assert.equal(samePreviewFrames({},{}),true)
 })
+test('static frame gate retries unsettled output, sends changes immediately and keeps heartbeat',()=>{
+ const {createFrameGate}=load('src/engine/frameGate.ts')
+ const gate=createFrameGate(),grid={},cfg={},base=[grid,cfg,false]
+ assert.equal(gate.shouldSend(base,0),true)
+ gate.complete(base,10,false)
+ assert.equal(gate.shouldSend(base,11),true)
+ gate.complete(base,20,true)
+ assert.equal(gate.shouldSend([grid,cfg,false],519),false)
+ assert.equal(gate.shouldSend([grid,cfg,true],21),true)
+ assert.equal(gate.shouldSend([{},cfg,false],21),true)
+ assert.equal(gate.shouldSend(base,520),true)
+ let n=0
+ const steady=createFrameGate()
+ for(let t=0;t<10000;t+=40)if(steady.shouldSend(base,t)){n++;steady.complete(base,t,true)}
+ assert.ok(n<=20,'unchanged 25 FPS stream sends at most 20 requests in 10 seconds')
+})
+test('capture constraints preserve selected profile when screen or visible, reduce inactive hidden video',()=>{
+ const {profiles,captureRate}=load('src/engine/performance.ts')
+ for(const p of Object.values(profiles)){
+  assert.deepEqual(captureRate(p,'screen',false),{ideal:Math.min(30,p.hz),max:p.hz})
+  assert.deepEqual(captureRate(p,'audio',true),captureRate(p,'screen',false))
+  assert.deepEqual(captureRate(p,'audio',false),{ideal:5,max:5})
+ }
+})
+test('stable sample smoothing is byte-identical to prior algorithm and reuses unchanged state',()=>{
+ const color=load('src/engine/color.ts')
+ const mod={exports:{}}
+ new Function('exports','require',ts.transpileModule(fs.readFileSync('src/engine/sampleState.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(mod.exports,n=>{assert.equal(n,'./color');return color})
+ const {smoothSamples}=mod.exports
+ let prev={}
+ for(let i=0;i<60;i++){
+  const input={a:[[ {r:rnd()*255,g:rnd()*255,b:rnd()*255} ]],b:[[ {r:10,g:30,b:40} ]]}
+  const amount=1-rnd()*.95
+  const expected=Object.fromEntries(Object.entries(input).map(([id,g])=>[id,g.map((row,y)=>row.map((v,x)=>color.mix(prev[id]?.[y]?.[x]??v,v,amount)))]))
+  const next=smoothSamples(prev,input,amount)
+  assert.deepEqual(next,expected)
+  assert.equal(smoothSamples(next,next,1),next)
+  if(i)assert.equal(next.b,prev.b)
+  prev=next
+ }
+ assert.notEqual(smoothSamples(prev,{a:prev.a},1),prev)
+})

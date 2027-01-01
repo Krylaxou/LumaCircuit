@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.11.0 · Universal Hardware (test candidate)
+
+- Filter SDK devices by category and see active, reserved and unavailable LED counts. Recognize more cooling and controller names, including passive Windows USB entries. USB presence alone does not grant RGB control.
+- Select independent ring, horizontal, vertical or perimeter layouts for multi-LED zones on supported non-keyboard controllers. Mixed controllers can now show unconfigured headers next to working zones. No resizing or firmware changes.
+- Keep existing selections and profiles. After an explicit selection or an unambiguous restore, compare the controller identity and zone topology on reconnect. A change can require manual confirmation by enabling the output again. Devices with indistinguishable descriptors remain limited by what the SDK reports.
+- Restore recognized outputs during delayed startup retries. Extend managed-mode lighting reservations to recognized NZXT CAM and Lian Li L-Connect devices. Preserve input and cooling safeguards.
+- Windows x64 test build. Physical device validation pending.
+
+## 0.10.5 · Performance (test candidate)
+
+- Skip unchanged managed/external SDK frame requests only after an acknowledgement; preserve immediate changed-frame processing, rate limits and connection heartbeats.
+- Reuse identical smoothed screen samples and avoid duplicate capture audio analysis while native playback is active.
+- Reduce unused hidden video capture to 5 FPS where Windows supports it, restoring the chosen performance preset when required. Reduce idle polling while hidden.
+- Keep existing profiles, hardware safety, RGB output cadence and calibration logic. Physical CPU/RAM improvements require Windows measurements.
+
+## 0.10.4 · Hardware & Stability (test candidate)
+
+- Add bounded, read-only SDK identity checks to detect same-count controller replacements and mapping changes even after a missed list notification. Stop output and recover when the inventory changes.
+- Release deselected RGB outputs immediately without changing the physical light; restore one-time testing after the last output is disabled.
+- Refresh the shared passive USB inventory after hardware loss and rediscovery; keep protected or unsupported devices read-only.
+- Avoid repeated LED signature calculation and duplicate screen projection; retain the existing output cadence and profile compatibility.
+- Keep the M55 safety hold and manufacturer-software coexistence rules. No experimental USB driver is enabled.
+
 ## 0.10.3 · public release
 
 Published at maintainer request; physical Windows validation is still pending.

@@ -11,7 +11,13 @@ function identify(rows){
   else if(id==='1B1C:1B75'||/harpoon.*pro/i.test(name))info={name:'Corsair Harpoon RGB Pro',kind:'mouse'}
   else if(id==='1B1C:1B70'||(/\bm[\s_-]*55\b/i.test(name)&&/corsair/i.test(name)))info={name:'Corsair M55 RGB Pro',kind:'mouse'}
   else if(/(RGB|ARGB|lighting|light strip|hue|wled)/i.test(name)&&!/generic|composite|interface|HID-compliant/i.test(name))info={name:name.slice(0,100),kind:/mouse|souris/i.test(name)?'mouse':/keyboard|clavier/i.test(name)?'keyboard':/fan|ventil/i.test(name)?'fan':'light'}
-  if(info)devices.set(id,{id,...info})
+  if(id==='05AC:0250')continue
+  if(!info&&/\b(?:aio|liquid cooler|fan (?:hub|controller)|rgb hub|led controller|kraken|uni fan|lightstrip|light bar)\b/i.test(name))
+    info={name:name.slice(0,100),kind:/fan|kraken|cooler|aio/i.test(name)?'fan':'light'}
+  if(info&&!devices.get(id)?.protected){
+   if(id==='1B1C:1B70'||/corsair.*m55/i.test(info.name))info.protected=true
+   devices.set(id,{id,...info})
+  }
  }
  for(const g of identifyCandidates(rows)){
   const current=devices.get(g.id)

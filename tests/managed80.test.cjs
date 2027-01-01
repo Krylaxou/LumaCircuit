@@ -96,20 +96,22 @@ test('new RGB conflicts stop managed process but never stop the competing softwa
 })
 test('managed IPC never activates hardware on scan, preserves external mode and gates signals/direct',async()=>{
  const vm=require('node:vm'),source=await fs.readFile('electron/lighting.cjs','utf8'),handlers={},updates=[],custom=[],ports=[]
+ let replacement=false,tick,lost=0
  class Client extends EventEmitter{
   constructor(name,port,host){super();ports.push([port,host]);this.isConnected=false}
   async connect(){this.isConnected=true}
-  async getAllControllerData(){return [{name:'Test GPU',type:2,activeMode:0,modes:[{name:'Direct',flags:0}],leds:[{name:'LED'}]},{name:'Test Fan',type:3,activeMode:0,modes:[{name:'Static',flags:0}],leds:[{name:'LED'}]},{name:'CORSAIR M55 RGB PRO Gaming Mouse',type:5,activeMode:0,modes:[{name:'Direct',flags:0}],leds:[{name:'Logo'}]}]}
+  async getAllControllerData(){return [{name:replacement?'Replacement GPU':'Test GPU',type:2,activeMode:0,modes:[{name:'Direct',flags:0}],leds:[{name:'LED'}]},{name:'Test Fan',type:3,activeMode:0,modes:[{name:'Static',flags:0}],leds:[{name:'LED'}]},{name:'CORSAIR M55 RGB PRO Gaming Mouse',type:5,activeMode:0,modes:[{name:'Direct',flags:0}],leds:[{name:'Logo'}]}]}
+  async getControllerCount(){return 3}
   async getControllerData(i){return (await this.getAllControllerData())[i]}
   setCustomMode(i){custom.push(i)}
   updateLeds(i,p){updates.push([i,p])}
   disconnect(){this.isConnected=false}
  }
- const win=new EventEmitter();win.isDestroyed=()=>false;win.webContents=new EventEmitter();win.webContents.mainFrame={};win.webContents.send=()=>{}
+ const win=new EventEmitter();win.isDestroyed=()=>false;win.webContents=new EventEmitter();win.webContents.mainFrame={};win.webContents.send=event=>{if(event==='rgb:lost')lost++}
  const ipc={handle:(k,v)=>handlers[k]=v,removeHandler(){}},e={sender:win.webContents,senderFrame:win.webContents.mainFrame}
  const m={child:null,phase:'idle',async start(){this.child={pid:7};this.phase='running';return PORT},stop(){this.child=null;this.phase='idle'}}
  const fakeRequire=n=>n==='openrgb-sdk'?{Client}:n==='./mapping.cjs'?{layout:()=>[[0,0]],mapPixels:()=>[{red:1,green:2,blue:3}]}:n==='./signal.cjs'?()=>true:n==='./controller-scan.cjs'?require('../electron/controller-scan.cjs'):require(n)
- const mod={exports:{}};vm.runInNewContext('(function(require,module){'+source+'\n})',{setTimeout,clearTimeout,Date})(fakeRequire,mod)
+ const mod={exports:{}};vm.runInNewContext('(function(require,module){'+source+'\n})',{setTimeout,clearTimeout,Date,setInterval:fn=>{tick=fn;return {unref(){}}},clearInterval(){}})(fakeRequire,mod)
  mod.exports.attach(win,ipc,m)
  const grid=Array.from({length:6},()=>[[255,0,0]])
  const list=await handlers['rgb:scan'](e,6742,'managed')
@@ -122,7 +124,26 @@ test('managed IPC never activates hardware on scan, preserves external mode and 
  m.reserved=()=> 'Vendor';assert.deepEqual(Object.keys(handlers['rgb:frame'](e,[0],grid,[{route:'auto'}])),[]);assert.equal(updates.length,0);assert.equal(custom.length,0);await assert.rejects(handlers['rgb:once'](e,0,grid,{directOnce:true}),/reserved/);delete m.reserved
  handlers['rgb:frame'](e,[0],grid,[{route:'auto',sample:'vivid'}],null);assert.equal(updates.length,1);assert.equal(custom[0],0)
  assert.equal(handlers['rgb:frame'](e,[0],grid,[{route:'auto'}],null,false),undefined)
+ const tracked=handlers['rgb:frame'](e,[0],grid,[{route:'auto'}],null,false,true)
+ assert.equal(tracked.settled,true);assert.equal(tracked.frames,undefined)
+ // Releasing the last selected output must not send a black frame or leave
+ // the single-shot test blocked by stale active-output bookkeeping.
+ const sentBeforeRelease=updates.length
+ handlers['rgb:release'](e,[])
+ assert.equal(updates.length,sentBeforeRelease)
+ await handlers['rgb:once'](e,0,grid,{directOnce:true})
+ assert.equal(updates.length,sentBeforeRelease+1)
  handlers['rgb:close'](e);assert.equal(m.child,null)
  await handlers['rgb:scan'](e,6742,'external');assert.equal(ports.at(-1)[0],6742);assert.equal(handlers['rgb:frame'](e,'signal',grid,{},null),true)
+ // Same controller count, missed notification, replacement at SDK index 0.
+ replacement=true
+ const writes=updates.length
+ const checking=tick()
+ assert.equal(handlers['rgb:frame'](e,[0],grid,[{route:'auto'}],null,true,true).settled,false)
+ assert.equal(updates.length,writes)
+ await checking
+ assert.equal(lost,1)
+ assert.throws(()=>handlers['rgb:frame'](e,[0],grid,[{route:'auto'}]),/disconnected/)
+ assert.equal(updates.length,writes)
  handlers['rgb:close'](e)
 })
