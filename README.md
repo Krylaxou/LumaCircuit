@@ -1,30 +1,88 @@
-<p align="center"><img src="public/lumacircuit.png" width="96" alt="LumaCircuit"></p>
+<div align="center">
+
+<img src="public/lumacircuit.png" width="120" alt="LumaCircuit logo">
 
 # LumaCircuit
 
-Turn your Windows keyboard, mouse and other supported RGB devices into a live display of your screen colors, music or keystrokes.
+**Your setup. Your colors. Your rhythm.**
 
-**[Download the latest Windows release](https://github.com/Krylaxou/LumaCircuit/releases/latest)** · [Report a problem](https://github.com/Krylaxou/LumaCircuit/issues) · [Build from source](DISTRIBUTION.md)
+An open-source RGB lighting studio for Windows.
 
-## First installation
+Synchronize supported keyboards, mice and PC lighting with your music, screen and keystrokes — all from one workspace.
 
-1. Open the latest release. Under **Assets**, download **LumaCircuit-Setup-X.Y.Z.exe** for Windows x64.
-2. Run the installer. If you are upgrading, quit LumaCircuit from its tray icon first. The installer uses your Windows account and keeps your saved profiles.
-3. In version 0.9.8, **First-time setup** checks for software conflicts and offers to install the verified OpenRGB engine. If you already run an OpenRGB SDK server, choose **Check existing OpenRGB SDK server**.
-4. Choose **Detect devices**, then **Select my devices**. Enable the lights you want LumaCircuit to control. Assign each lighting output to one RGB controller. Headset audio and cooling services can stay running.
-5. Try a rainbow wave, a reactive keyboard ripple or a frequency-based audio effect. Screen and system audio effects require you to select a capture source.
+[![Download](https://img.shields.io/badge/Download-Latest%20release-7657E8?style=for-the-badge)](https://github.com/Krylaxou/LumaCircuit/releases/latest)
+[![Windows](https://img.shields.io/badge/Windows-x64-0078D4?style=for-the-badge)](https://github.com/Krylaxou/LumaCircuit/releases/latest)
+[![License](https://img.shields.io/badge/License-MIT-2EA44F?style=for-the-badge)](LICENSE)
 
-You can skip the wizard and reopen it in **Settings**. Closing the main window keeps your lights running. Use the tray icon to quit.
+[Features](#features) · [Getting started](#getting-started) · [Compatibility](#hardware-compatibility) · [Community](#community)
+
+</div>
+
+---
+
+## About LumaCircuit
+
+LumaCircuit brings reactive lighting and creative control together in a single desktop application. Whether you want a subtle ambient glow, a keyboard that responds to every keystroke or an entire setup that follows your music, you can build your own lighting experience without writing code.
+
+Choose **Simple** for everyday controls or **Studio** for detailed customization, device mapping and diagnostics.
 
 ## Features
 
-- Live device previews and adjustable keyboard mapping
-- Screen sampling across displays and device-specific routing
-- Audio visualization with frequency colors and adjustable smoothing
-- Local animations, keyboard ripples and performance presets
-- Named profiles, optional startup at sign-in and reconnection of remembered devices
+| Experience | What you can do |
+| :--- | :--- |
+| 🎨 **Animations** | Customize colors, palettes, waves and dynamic lighting effects. |
+| 🎵 **Audio visualizer** | React to Windows playback with frequency-based colors and smoothing. |
+| 🖥️ **Screen reactive** | Sample screen colors across displays and route them to individual devices. |
+| ⌨️ **Keyboard reactive** | Create ripples and Pulsar overlays, including optional background reactions. |
+| 💡 **Device control** | Preview supported lighting, calibrate keyboard layouts and configure exposed LED zones. |
+| 💾 **Profiles** | Save lighting setups, restore sessions and reconnect remembered devices. |
+| ⚡ **Performance** | Choose performance presets and supported device refresh rates. |
+| 🌐 **Languages** | Switch between English and French. |
 
-Hardware coverage depends on the selected backend and device lighting modes. Device detection alone does not guarantee per-key control. The managed engine downloads OpenRGB separately on first use.
+## Getting started
+
+### 1. Download
+
+Visit the [latest release](https://github.com/Krylaxou/LumaCircuit/releases/latest) and download **LumaCircuit-Setup-X.Y.Z.exe** from Assets.
+
+### 2. Install
+
+Run the Windows x64 installer. When upgrading, quit the previous instance from the system tray first. Existing profiles are intended to be preserved. The installer is currently unsigned, so Windows may display a security warning.
+
+### 3. Connect your lighting
+
+The first-time setup wizard checks for RGB software conflicts and offers to install the managed OpenRGB engine separately. No previous RGB software is required. If you already have an OpenRGB SDK server, you can use the existing-server option instead.
+
+Select **Detect devices**, then **Select my devices** and enable the supported lighting outputs you want to control.
+
+### 4. Make it yours
+
+Try a rainbow animation, keyboard ripple or audio visualizer. For music, select **Listen to Windows audio**; for screen lighting, choose a display or window. Save your setup as a profile.
+
+Closing the window keeps lighting running in the background. Use the tray icon to quit completely.
+
+## Hardware compatibility
+
+LumaCircuit uses OpenRGB and offers a separate SignalRGB compatibility route. Actual support depends on the backend, device controller and available lighting modes.
+
+| Hardware | Support |
+| :--- | :--- |
+| Keyboards and mice | Compatible RGB controllers; per-key control where exposed |
+| Graphics cards and motherboards | Supported OpenRGB controllers |
+| RAM, fans, AIOs and LED strips | Where supported directly or through an exposed controller or lighting header |
+| Other USB devices | Read-only discovery; detection does not imply RGB control |
+
+> [!IMPORTANT]
+> Use only one RGB writer per device. Keep headset audio and cooling services available. LumaCircuit does not control fan speed or install unverified hardware drivers.
+
+### Known limitations
+
+- **Corsair M55 RGB Pro:** managed OpenRGB detection and lighting writes are blocked to protect normal mouse input while the [upstream issue](https://gitlab.com/CalcProgrammer1/OpenRGB/-/issues/3810) is investigated. Use iCUE separately for its lighting.
+- **TECURS KB510:** USB diagnostics are available; RGB control is not verified. Shared USB identities are not sufficient to select a driver.
+- Version 0.10.3 passed automated checks, but physical Windows validation is still pending. Version 0.10.1 remains available for rollback.
+
+<details>
+<summary><strong>Advanced setup, calibration and troubleshooting</strong></summary>
 
 ## Language, profiles and diagnostics
 
@@ -55,8 +113,39 @@ In Simple view, open **Calibrate SignalRGB** below the live keyboard controls to
 | Windows refuses a capture | Unlock the desktop and choose an entire display or another visible window. Version 0.9.8 retries video alone when Windows reports a read failure. |
 | A key lights up in the wrong place | Choose the correct keyboard size, then inspect the device layout and identify the physical LED. |
 
-## Updates and license
 
-Use **Updates → Check now** to check stable GitHub releases. Daily checks are optional. LumaCircuit checks the downloaded installer's size and SHA-256 digest before opening its folder. Windows builds are unsigned.
+</details>
 
-LumaCircuit is distributed under the [MIT license](LICENSE). Third-party components retain their own licenses.
+## Updates
+
+Open **Updates → Check now** to check stable releases. Optional daily checks are available. Downloaded installers are checked for size and SHA-256 integrity.
+
+See the [changelog](CHANGELOG.md) for release history and [French release notes](docs/CHANGELOG-fr.md).
+
+## Development
+
+Built with Electron, React, TypeScript and native Windows helpers. The project is under active development.
+
+- [Build and distribution guide](DISTRIBUTION.md)
+- [Development status](DEVELOPMENT_STATUS.md)
+- [Development guidelines](AGENTS.md)
+
+## Community
+
+Feedback, bug reports and contributions are welcome. Open an [issue](https://github.com/Krylaxou/LumaCircuit/issues) with your device model, application version and steps to reproduce the problem. For hardware reports, include the read-only USB diagnostic when available, without personal information.
+
+If you enjoy LumaCircuit, consider starring the repository to support its development.
+
+## License
+
+LumaCircuit is distributed under the [MIT license](LICENSE). Third-party components retain their respective licenses.
+
+---
+
+<div align="center">
+
+**LumaCircuit** · Created by [Krylaxou](https://github.com/Krylaxou)
+
+Light up your setup, your way.
+
+</div>
