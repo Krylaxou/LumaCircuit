@@ -4,8 +4,8 @@ Updated 2027-01-01. Maintain this file as the current handoff; use CHANGELOG.md 
 
 ## Baselines
 
-- Public repository: Krylaxou/LumaCircuit, main, release v0.10.1 published 2027-01-01. Verified release page marks it Latest and lists the exact tested Windows installer and source archive; tag package.json reports 0.10.1. Public version has profile/session restoration, Windows tray and startup, managed RGB, manual/daily update checks.
-- Latest validated public build: 0.10.1. Local 0.10.3 candidate built from 0.10.2; private installer pending physical acceptance. 0.10.0 was reported working except for a Studio layout defect. 0.10.1 has five positive maintainer hardware/UI checks; zone toggling remains untested on physical devices. The exact tested installer was published unchanged; public release includes known hardware limitations.
+- Public repository: Krylaxou/LumaCircuit, main. Release v0.10.3 published as Latest on 2027-01-01 at maintainer request (tag commit 45aa529529dc676963055dafe782b8ffbd907757). GitHub API confirms stable publication and exact installer/source digests; tag tree matches the tested archive. v0.10.1 remains available for rollback. Public version has profile/session restoration, Windows tray and startup, managed RGB, manual/daily update checks.
+- Latest public build: 0.10.3, built from 0.10.2; automated validation passed, physical acceptance remains pending. Latest maintainer-validated Windows build: 0.10.1. 0.10.0 was reported working except for a Studio layout defect. 0.10.1 has five positive maintainer hardware/UI checks; zone toggling remains untested on physical devices. The exact tested installer was published unchanged; public release includes known hardware limitations.
 
 ## Architecture / where to look
 
@@ -68,4 +68,4 @@ Past user confirmations include stable Pyro animation up to 25 FPS, Harpoon/GPU 
 1. Test the M55 with the managed engine, without standalone OpenRGB: confirm normal right-click and buttons before/after detection; M55 RGB must remain excluded. Other devices should still animate. Use iCUE separately for mouse lighting.
 2. On TECURS KB510 in cabled USB mode, open Devices → USB devices without active SDK output → 05AC:0250 → Read USB properties → Copy USB properties. Confirm controller and compatible driver before any writes. Confirm onboard lighting responds to Fn + PgUp. If no passive device is listed, use the existing unplug/compare diagnostic.
 3. Validate CPU/RAM on Windows using the same profile/effect as 0.10.1, check background Pulsar, reconnect and profiles. Broader compatibility and performance remain progressive.
-4. Publish only after maintainer validation and authorization.
+4. Verify the 0.10.3 update download and profile migration on physical Windows; keep 0.10.1 available for rollback. Future releases require maintainer validation and authorization.

@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.10.3 · maintainer test build
+## 0.10.3 · public release
+
+Published at maintainer request; physical Windows validation is still pending.
 
 - Show additional Windows USB keyboards and mice in Devices and previews, clearly distinguished from available RGB outputs. No RGB commands are sent to unverified devices.
 - Show the M55 safety hold even when the managed detector excludes it. Do not lift the existing protections.

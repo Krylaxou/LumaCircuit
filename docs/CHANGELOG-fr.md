@@ -1,3 +1,10 @@
+## 0.10.3 — Détection USB et diagnostic
+
+- Affichage des périphériques USB sans sortie RGB active et rapport de propriétés USB en lecture seule.
+- Protection du clic droit de la M55 maintenue ; aucun pilote non vérifié pour le TECURS KB510.
+- Optimisation des requêtes de détection et corrections de traduction.
+- Publication à la demande du responsable du projet ; validation physique Windows encore nécessaire.
+
 ## 0.10.2 — Candidat de test
 
 - Désactivation préventive du détecteur M55 dans le moteur OpenRGB géré ; contrôle RGB de la souris toujours bloqué. Validation physique nécessaire.
