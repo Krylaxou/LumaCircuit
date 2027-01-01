@@ -4,8 +4,8 @@ Updated 2027-01-01. Maintain this file as the current handoff; use CHANGELOG.md 
 
 ## Baselines
 
-- Public repository: Krylaxou/LumaCircuit, main. 0.10.1 source synchronization authorized by maintainer; check GitHub Releases for published installer. Public version has profile/session restoration, Windows tray and startup, managed RGB, manual/daily update checks.
-- Latest test build: 0.10.1 (source archive and unsigned Windows installer retained privately). 0.10.0 was reported working except for a Studio layout defect. 0.10.1 has five positive maintainer hardware/UI checks; zone toggling remains untested on physical devices. Keep the exact tested 0.10.1 installer unchanged; verify the release asset before considering it published.
+- Public repository: Krylaxou/LumaCircuit, main, release v0.10.1 published 2027-01-01. Verified release page marks it Latest and lists the exact tested Windows installer and source archive; tag package.json reports 0.10.1. Public version has profile/session restoration, Windows tray and startup, managed RGB, manual/daily update checks.
+- Latest test build: 0.10.1 (source archive and unsigned Windows installer retained privately). 0.10.0 was reported working except for a Studio layout defect. 0.10.1 has five positive maintainer hardware/UI checks; zone toggling remains untested on physical devices. The exact tested installer was published unchanged; public release includes known hardware limitations.
 
 ## Architecture / where to look
 
@@ -45,10 +45,10 @@ Past user confirmations include stable Pyro animation up to 25 FPS, Harpoon/GPU 
 - UI and capture checks passed: tests/ui0101.py, tests/capture098.py, tests/ui099.py. Simulated zone switching, rescan, recovery, three viewport widths, capture and playback checks. SDK idle notification verified with a simulated TCP server.
 - Unsigned Windows x64 NSIS installer contents, CRC and embedded executable verification passed. Installer SHA-256: `a6d9a708503c2d2eb38d6a48966a38e4a4651e7d140ac61772d93c33c99e0f6d`.
 - Maintainer-reported physical Windows checks: Studio display and scrolling OK; keyboard, mouse, GPU detection OK; keyboard reconnection after unplug OK; Windows startup with G HUB active OK; GPU and motherboard detection on second PC OK.
-- Individual RGB-zone activation/deactivation: not tested on physical hardware. M55 right-click resolution not established; keep RGB safety hold. Maintainer authorized publication of the exact 0.10.1 installer.
+- Individual RGB-zone activation/deactivation: not tested on physical hardware. M55 right-click resolution not established; keep RGB safety hold. The exact authorized installer is now published.
 
 ## Next tasks
 
 1. Verify zone switching on a device with multiple exposed RGB zones. Keep other zones active and verify restoration.
-2. Publish the authorized tested artifact unchanged. Continue investigation of the M55 without lifting its hold; upstream discovery may itself affect input. Investigate a read-only preflight and the TECURS KB510 USB identity before any driver work.
+2. M55 next-candidate mitigation: OpenRGB release_1.0 uses the exact detector name `Corsair M55 RGB PRO` and `Detectors.detectors[name]`. A local candidate disables only this detector in the managed configuration before launch; SDK write hold remains. Sixteen targeted tests passed; the candidate is not yet a release and Windows physical input validation is required. TECURS KB510: obtain actual USB VID/PID in wired mode using read-only PnP inventory, then compare supported backends; do not identify Logitech IDs as the keyboard.
 3. Prepare 0.10.2 performance work: baseline CPU/RAM, frame cadence, background cost and capture/preview overhead; optimize incrementally and verify regressions on Windows.
