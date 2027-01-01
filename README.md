@@ -75,11 +75,7 @@ LumaCircuit uses OpenRGB and offers a separate SignalRGB compatibility route. Ac
 > [!IMPORTANT]
 > Use only one RGB writer per device. Keep headset audio and cooling services available. LumaCircuit does not control fan speed or install unverified hardware drivers.
 
-### Known limitations
-
-- **Corsair M55 RGB Pro:** managed OpenRGB detection and lighting writes are blocked to protect normal mouse input while the [upstream issue](https://gitlab.com/CalcProgrammer1/OpenRGB/-/issues/3810) is investigated. Use iCUE separately for its lighting.
-- **TECURS KB510:** USB diagnostics are available; RGB control is not verified. Shared USB identities are not sufficient to select a driver.
-- Version 0.10.3 passed automated checks, but physical Windows validation is still pending. Version 0.10.1 remains available for rollback.
+Some devices may have limited lighting support or be excluded from RGB control for safety. See the [technical compatibility notes](DEVELOPMENT_STATUS.md#open-issues--current-evidence) for details.
 
 <details>
 <summary><strong>Advanced setup, calibration and troubleshooting</strong></summary>
@@ -92,9 +88,7 @@ For a calibration check, open Visual alignment. The blue area and yellow outline
 
 Settings → Diagnostics contains an optional session log. It stores the most recent 100 status events in memory. Disable recording or clear the log at any time.
 
-The Corsair M55 family is held out of OpenRGB frame and single-shot writes while the upstream [right-click issue](https://gitlab.com/CalcProgrammer1/OpenRGB/-/issues/3810) is investigated. The hold covers model aliases and the USB identity 1B1C:1B70. Since 0.10.2, LumaCircuit disables the exact M55 detector in its managed OpenRGB 1.0 configuration before startup; external OpenRGB configurations are not changed. The maintainer reports that normal mouse input works with 0.10.2, but M55 RGB is unavailable by design. Keep iCUE for M55 lighting and do not test OpenRGB writes to this mouse. SignalRGB compatibility can be tested separately with the managed engine stopped; M55 synchronization is not verified.
-
-In My devices, **Find a missing USB device** compares Windows USB identities before and after connecting one device. The result is a read-only diagnostic, not RGB support. The original 046D:C232 result is a Logitech virtual keyboard ID. The later physical USB parent reported for the TECURS KB510 is 05AC:0250, a shared identity used by multiple keyboard models. In Devices, expand **USB devices without active SDK output**, find that ID, then **Read USB properties** and **Copy USB properties**. This read-only report helps disambiguate the controller; it does not enable RGB. Never bind a driver based on the shared ID alone.
+For missing or unsupported hardware, use **Find a missing USB device** or the read-only USB property report in Devices. Detection alone does not establish RGB compatibility. See the [technical compatibility notes](DEVELOPMENT_STATUS.md#open-issues--current-evidence) for device-specific information.
 
 In My devices, Rescan devices restarts the managed engine for a fresh hardware inventory; Detection details lists inaccessible and unreadable controllers. In external compatibility mode it refreshes the existing SDK connection. LED header size must be configured in OpenRGB when needed. Zone switches disable individual exposed zones without changing other zone settings.
 
@@ -124,7 +118,7 @@ See the [changelog](CHANGELOG.md) for release history and [French release notes]
 
 ## Development
 
-Built with Electron, React, TypeScript and native Windows helpers. The project is under active development.
+Built with Electron, React, TypeScript and native Windows helpers. The project is under active development. The latest release has passed automated checks; physical Windows validation is ongoing. Earlier releases remain available for rollback.
 
 - [Build and distribution guide](DISTRIBUTION.md)
 - [Development status](DEVELOPMENT_STATUS.md)
