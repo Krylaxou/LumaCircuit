@@ -5,7 +5,7 @@ Updated 2027-01-02. Maintain this file as the current handoff; use CHANGELOG.md 
 ## Baselines
 
 - Public baseline Krylaxou/LumaCircuit v0.11.0 (087a609750b904ed910631bb013390ac4e82e6ba). Source archive SHA-256 b8ae9352119d9e5219786cc8a72766f569b07dbcd0cc221ef9447c7f78953a9a.
-- 0.12.0 Creative Lighting approved by the maintainer for public distribution on 2027-01-02. Physical Windows validation is pending. Retain v0.11.0 for rollback.
+- Public latest: v0.12.0 Creative Lighting, published with maintainer authorization on 2027-01-02 at commit a08547fdbe810b07f87aa3586de6b2675fb31bb0. GitHub API confirms stable Latest and exact installer/source asset digests and sizes; all 148 reviewed files match the tag. The v0.11.0 update parser recognizes 0.12.0. Physical Windows validation is pending; retain v0.11.0 for rollback.
 
 ## Architecture / where to look
 
