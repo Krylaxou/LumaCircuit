@@ -5,15 +5,15 @@ Updated 2027-01-02. Maintain this file as the current handoff; use CHANGELOG.md 
 ## Baselines
 
 - Public baseline Krylaxou/LumaCircuit v0.11.0 (087a609750b904ed910631bb013390ac4e82e6ba). Source archive SHA-256 b8ae9352119d9e5219786cc8a72766f569b07dbcd0cc221ef9447c7f78953a9a.
-- Public latest: v0.12.0 Creative Lighting, published with maintainer authorization on 2027-01-02 at commit a08547fdbe810b07f87aa3586de6b2675fb31bb0. GitHub API confirms stable Latest and exact installer/source asset digests and sizes; all 148 reviewed files match the tag. The v0.11.0 update parser recognizes 0.12.0. Physical Windows validation is pending; retain v0.11.0 for rollback.
+- Previous public release: v0.12.0 Creative Lighting, published with maintainer authorization on 2027-01-02 at commit a08547fdbe810b07f87aa3586de6b2675fb31bb0. GitHub API confirms stable Latest and exact installer/source asset digests and sizes; all 148 reviewed files match the tag. The v0.11.0 update parser recognizes 0.12.0. Physical Windows validation is pending; retain v0.11.0 for rollback.
 
-## 0.13.0 local candidate · User Experience
+## 0.13.0 public release · User Experience
 
-- Based on upstream main 66ebdc447863901ebbf06528ee00ce052eb99c9e (0.12.0). Approved prototype direction, no public release. Lighting, Devices, Profiles and Settings views in src/App.tsx and src/workspace.css. Reused the existing profile and device editors. Simple defaults only where no Studio preference exists.
+- Based on upstream main 66ebdc447863901ebbf06528ee00ce052eb99c9e (0.12.0). Approved prototype direction. Published as the latest stable release on 2027-01-02 at commit e977fbe77ff8f657cabd65104c280430fe90fb3e with maintainer authorization. GitHub confirms the installer and source ZIP sizes and SHA-256 digests match the verified artifacts; all 149 source files match the tagged tree. The update parser recognizes 0.13.0 from 0.12.0. Lighting, Devices, Profiles and Settings views in src/App.tsx and src/workspace.css. Reused the existing profile and device editors. Simple defaults only where no Studio preference exists.
 - Keyboard preview pause, expand and glow do not modify physical frames. Calibration clears a paused frame, navigation clears calibration, capture video and Bridge remain mounted. Lighting saves a copy, Profiles retains explicit Update. No HID or SDK changes.
 - Production build and 130 Node tests passed. Simulated Chromium tests creative120.py, ui0101.py and capture098.py passed, including profile and palette JSON, 16 colors, pause/resume, FR/EN, three viewport widths, device/zone safety, reconnect, calibration frame, startup feedback, simulated capture fallback and live tracks across all four pages.
 - Unsigned installer CRC, embedded executable, 31 renderer and Electron files, ASAR and both native helpers checked. Native helpers reused after byte comparison of native sources. SHA-256 b242b04235a0973e804fd66c952934e1528147d5188cc27eebf721b6bd9e73af (161888363 bytes).
-- Pending real Windows installation, LED, audio, background operation and hardware checks before public distribution.
+- Pending real Windows installation, LED, audio, background operation and hardware checks. Retain v0.12.0 for rollback.
 
 ## Architecture / where to look
 
@@ -50,4 +50,4 @@ Past user confirmations include stable Pyro animation up to 25 FPS, Harpoon/GPU 
 ## Next tasks
 
 - Test upgrade on Windows with existing profiles and calibration. Compare Simple and Studio, reactive key positions, audio loopback and symmetry, screen capture, per-zone output and reconnect with G HUB active. Measure CPU and RAM at matching presets, including minimized mode.
-- Check keyboard and mouse input independently of lighting. Keep unverified controllers protected. Confirm user validation and explicit authorization before publication.
+- Check keyboard and mouse input independently of lighting. Keep unverified controllers protected. Collect real Windows feedback; retain explicit maintainer validation and authorization for future releases.
