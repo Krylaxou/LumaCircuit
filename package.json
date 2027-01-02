@@ -1,6 +1,6 @@
 {
   "name": "lumacircuit-preview6",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "description": "Universal lighting and device control workspace for Windows",
   "author": "LumaCircuit",
@@ -32,7 +32,7 @@
   },
   "build": {
     "appId": "studio.lumacircuit.preview6",
-    "productName": "LumaCircuit 0.12.0",
+    "productName": "LumaCircuit 0.13.0",
     "directories": {
       "output": "release"
     },
@@ -54,7 +54,7 @@
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true
     },
-    "artifactName": "LumaCircuit-Setup-0.12.0.exe",
+    "artifactName": "LumaCircuit-Setup-0.13.0.exe",
     "extraResources": [
       {
         "from": "assets/LumaPulse.exe",

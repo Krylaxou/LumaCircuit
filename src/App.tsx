@@ -23,7 +23,7 @@ import {
   Activity, AudioWaveform, Check, ChevronDown, CircleHelp, Cpu, Eye,
   Gamepad2, Keyboard, Monitor, Music2, Palette, Play, Power, Radio,
   Save, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Square,
-  Waves, X
+  Pause, Maximize, Minimize, Waves, X
 } from "lucide-react";
 import { hslToRgb, mix, rgbToCss, type RGB } from "./engine/color";
 import { readAudioLevels, envelope, demoAudio, silence, ranges, defaultFrequencyColors, type AudioLevels } from "./engine/audio";
@@ -181,7 +181,7 @@ function App() {
   },[capturePickerOpen])
   const [captureStarting, setCaptureStarting] = useState(false);
   const [captureSources, setCaptureSources] = useState<CaptureSource[]>([]);
-  const [notice, setNotice] = useState("Physical outputs are disabled on startup.");
+  const [notice, setNotice] = useState("");
   const [captureError, setCaptureError] = useState<{title:string; help:string; technical:string} | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
@@ -622,31 +622,51 @@ function App() {
   const [guide,showGuide]=useState(()=>localStorage.getItem('lc98-setup-step')!==null||!localStorage.getItem('lc93-guide')&&!localStorage.getItem('lc70-session')&&!localStorage.getItem('lc80-backend'))
   useEffect(()=>{if(guide&&!localStorage.getItem("lc98-setup-step"))localStorage.setItem("lc98-setup-step","0")},[guide])
   function closeGuide(){showGuide(false);localStorage.setItem('lc93-guide','done')}
-  const [hardware,showHardware]=useState(false)
-  const [simple,setSimple]=useState(()=>localStorage.getItem('lc941-view')==='simple')
+  const [area,setArea]=useState<'lighting'|'devices'|'profiles'|'settings'>('lighting')
+  const hardware=area==='devices'
+  const [simple,setSimple]=useState(()=>localStorage.getItem('lc941-view')!=='studio')
+  const [advanced,setAdvanced]=useState<'effect'|'tone'|'pulsar'|'routing'>('effect')
+  const [showDevices,setShowDevices]=useState(false)
+  const [glow,setGlow]=useState(()=>Math.max(0,Math.min(100,Number(localStorage.getItem('lc130-glow')??65)||0)))
+  useEffect(()=>localStorage.setItem('lc130-glow',String(glow)),[glow])
+  // A paused preview must never pause the live renderer or freeze calibration.
+  const [still,freeze]=useState<typeof shown|null>(null)
+  const [expanded,expand]=useState(false)
+  const previewRef=useRef<HTMLElement>(null)
+  useEffect(()=>{
+    if(!expanded)return
+    const close=(e:KeyboardEvent)=>{if(e.key==='Escape')expand(false)}
+    window.addEventListener('keydown',close)
+    return ()=>window.removeEventListener('keydown',close)
+  },[expanded])
+  function navigate(next:typeof area){
+    pick('');freeze(null);expand(false);setArea(next);window.scrollTo(0,0)
+    if(next==='profiles')requestAnimationFrame(()=>{
+      const el=document.getElementById('profiles')
+      if(el instanceof HTMLDetailsElement)el.open=true
+    })
+  }
   function view(on:boolean){
-    pick('');setSimple(on);showHardware(false)
+    setSimple(on);setAdvanced('effect');navigate('lighting')
     localStorage.setItem('lc941-view',on?'simple':'studio')
-    window.scrollTo(0,0)
   }
-  function studio(id:string){if(simple){pick('');setSimple(false)}go(id,true)}
-  const saveProfile=()=>{showHardware(false);const p=makeProfile('Profile '+(named.length+1),settingsSnapshot);setNamedProfiles([...named,p]);chooseProfile(p.id);setNotice('Filed profile. Rename it in Profiles.');const el=document.getElementById('profiles') as HTMLDetailsElement|null;if(el){el.open=true;requestAnimationFrame(()=>el.scrollIntoView({block:'center'}))}}
-
-  function go(id:string,expand=false){
-    showHardware(false)
-    const target=document.getElementById(id)
-    if(expand && target instanceof HTMLDetailsElement)target.open=true
-    requestAnimationFrame(()=>target?.scrollIntoView({block:'start'}))
+  function saveCopy(){
+    const copy=makeProfile('Profile '+(named.length+1),settingsSnapshot)
+    setNamedProfiles([...named,copy]);chooseProfile(copy.id);navigate('profiles')
   }
-  function selectMode(next:Mode){pick('');setMode(next);go('effects')}
   useEffect(()=>{record('Capture: '+status)},[status])
   useEffect(()=>{record('Playback: '+playback.message)},[playback.message])
   useEffect(()=>{if(spot)record('Calibration '+spot+' · '+[fit.dx,fit.dy,fit.sx,fit.sy].join(', '))},[spot,fit])
   const inspector=useMemo(()=>(<section className="panel controls-panel" id="effect-settings">
-<div className="inspector-heading"><SlidersHorizontal size={19}/><h3>Adjustments for effect</h3></div>
-
-<details className="profile-manager" id="routing" open={mode==='screen'?true:undefined}><summary>Screens and allocation RGB</summary><p>Capture multiple screens and then assign their color. The cursor tracking uses the screen on which the mouse is located.</p><div className="profile-fields">
+<div className="ux-tabs" role="group" aria-label="Advanced settings">
+  {([['effect','Effect and colors'],['tone','Contrast and light'],['pulsar','Pulsar'],['routing','Screen routing']] as const).map(([id,name])=>
+    <button key={id} aria-pressed={advanced===id} onClick={()=>setAdvanced(id)}>{name}</button>)}
+</div>
+<div className="ux-advanced" hidden={advanced!=='routing'}>
+<details className="profile-manager" id="routing" open><summary>Screens and allocation RGB</summary><p>Capture multiple screens and then assign their color. The cursor tracking uses the screen on which the mouse is located.</p><div className="profile-fields">
 {(['keyboard','mouse'] as const).map(k=><label key={k}>{k==='keyboard'?'Keyboard':'Souris (SignalRGB Split)'}<select aria-label={k==='keyboard'?'Keyboard screen':'Mouse screen'} value={routes[k]} onChange={e=>setRoutes({...routes,[k]:e.target.value})}>{routeChoices(screens).map(v=><option key={v.id} value={v.id}>{v.name}</option>)}{!routeChoices(screens).some(v=>v.id===routes[k])&&<option value={routes[k]}>Registered screen (absent)</option>}</select></label>)}</div><small>The independent SignalRGB mouse uses the new 0.7 Split effect. With the 0.6.4 effect, it keeps the common pattern.</small></details>
+</div>
+<div className="ux-advanced" hidden={advanced!=='effect'}>
 {generated&&<div className="picks">{(Object.keys(styles) as Style[]).map(k=><button key={k} aria-pressed={style===k} onClick={()=>choose(k)}>{styles[k]}</button>)}</div>}
 {generated&&style!=="rainbow"&&keyColors}
 {mode==="audio"&&<>{linkControl}<AudioControls opts={opts} options={options} audioPalette={currentAudio} setAudioPalette={editAudio}/></>}
@@ -657,6 +677,10 @@ function App() {
  ...(generated&&style!=="solid"&&!(mode==="reactive"&&style==="fade")?[{name:"Speed",v:speed,set:setSpeed}]:[]),
  ...(generated&&style!=="solid"&&!(mode==="wave"&&["fade","pulse"].includes(style))?[{name:"Dissemination",v:width,set:setWidth}]:[])
 ].map(({name,v,set})=><label key={name}>{name} · {v}%<input type="range" min="0" max="100" value={v} onChange={e=>set(+e.target.value)}/></label>)}
+{generated&&(["horizontal","vertical","diagonal","rain"].includes(style)||mode==="wave"&&["ripple","rainbow","aurora","comets","tide","fireworks","silk","prism","ember"].includes(style))&&<label className="choice"><input type="checkbox" checked={reverse} onChange={e=>flip(e.target.checked)}/> Reverse meaning</label>}
+            <button className="text-button" onClick={()=>{adjustTone(defaultTone);if(mode==="audio"){setAudioPalette({...initial,three:true});options(defaults)}else if(generated){setKey(initial);setWidth(42);setSpeed(62);flip(false);setDuration(1100);choose("ripple")}setBrightness(100);setSmoothing(0);setBoost(100);setBurst("Stopped");harmonize("Additional");setPulseSpeed(70);setPulseWidth(35);setBurstColor("#ffffff");setPower(100)}}>Reset settings</button>
+</div>
+<div className="ux-advanced" hidden={advanced!=='tone'}>
 <label>Colour gain · {boost}%<input type="range" min="100" max="200" value={boost} onChange={e=>setBoost(+e.target.value)}/></label>
 <details className="pulsar advanced-group" open>
 <summary>Contrast and minimum lighting</summary>
@@ -668,6 +692,8 @@ function App() {
 <label>Contrast · {tone.contrast}%<input type="range" min="0" max="100" value={tone.contrast} onChange={e=>adjustTone({contrast:+e.target.value})}/></label>
 <small>0% general brightness off all LEDs.</small>
 </details>
+</div>
+<div className="ux-advanced" hidden={advanced!=='pulsar'}>
 <details className="pulsar advanced-group" open>
 <summary>Pulsar · reaction to strikes</summary>
 <div className="picks">{["Stopped","Ring","Star","Horizontal","Fireworks"].map(b=><button key={b} aria-pressed={burst===b} onClick={()=>setBurst(b)}>{b}</button>)}</div>
@@ -690,78 +716,59 @@ function App() {
 </div>}
 </details>
 {(mode==="reactive"||overlay)&&<label>Duration · {duration} ms<input type="range" min="150" max="3000" step="50" value={duration} onChange={e=>setDuration(+e.target.value)}/></label>}
-{generated&&(["horizontal","vertical","diagonal","rain"].includes(style)||mode==="wave"&&["ripple","rainbow","aurora","comets","tide","fireworks","silk","prism","ember"].includes(style))&&<label className="choice"><input type="checkbox" checked={reverse} onChange={e=>flip(e.target.checked)}/> Reverse meaning</label>}
-            <button className="text-button" onClick={()=>{adjustTone(defaultTone);if(mode==="audio"){setAudioPalette({...initial,three:true});options(defaults)}else if(generated){setKey(initial);setWidth(42);setSpeed(62);flip(false);setDuration(1100);choose("ripple")}setBrightness(100);setSmoothing(0);setBoost(100);setBurst("Stopped");harmonize("Additional");setPulseSpeed(70);setPulseWidth(35);setBurstColor("#ffffff");setPower(100)}}>Reset settings</button>
-            <button className="secondary-btn full-btn" onClick={saveProfile}><Save size={15}/> Save Profile</button>
-          </section>),[settingsSnapshot,named,screens,outside,origin,pulseStatus,pulseWanted,received,plan,profileId,configuration,deviceLabel,bootNote,startup,startupNote])
+</div>
+          </section>),[advanced,settingsSnapshot,named,screens,outside,origin,pulseStatus,pulseWanted,received,plan,profileId,configuration,deviceLabel,bootNote,startup,startupNote])
   return (
-    <div className={"app-shell "+(!profile.glow?"potato-mode ":"")+(comfort?"comfort-mode":"")} tabIndex={0}>
-      <aside className="sidebar">
-        <div className="brand">
-          <img className="brand-mark" src="./lumacircuit.png" alt=""/>
-          <div><strong>LumaCircuit</strong><span>0.12.0 · Studio RGB</span></div>
-        </div>
+    <div className={"app-shell ux130 "+(!profile.glow?"potato-mode ":"")+(comfort?"comfort-mode":"")} style={{'--preview-glow':profile.glow?glow/100:0} as React.CSSProperties} tabIndex={0}>
+      <header className="ux-nav">
+        <div className="brand"><img className="brand-mark" src="./lumacircuit.png" alt=""/><strong>LumaCircuit</strong></div>
         <nav aria-label="Main navigation">
-          {simple?<button className={'nav-item '+(!hardware?'selected':'')} onClick={()=>view(true)}><Sparkles size={19}/> My lighting</button>:<>
-          <div className="side-label">Studio</div>
-          <button className="nav-item" onClick={()=>{showHardware(false);window.scrollTo(0,0)}}><Activity size={19}/> Overview</button>
-          <button className="nav-item" onClick={()=>go('capture')}><Monitor size={19}/> Capture and screens</button>
-          <div className="side-label nav-group">Effects</div>
-          {modes.map(m=><button key={m.id} className={'nav-item '+(!hardware&&mode===m.id?'selected':'')} aria-pressed={mode===m.id} onClick={()=>selectMode(m.id)}><m.icon size={19}/>{m.name}</button>)}
-          </>}<div className="side-label nav-group">Configuration</div>
-          <button className="nav-item" onClick={()=>go('profiles',true)}><Save size={19}/> Profiles</button>
-          <button className={'nav-item '+(hardware?'selected':'')} aria-current={hardware?'page':undefined} onClick={()=>{showHardware(true);window.scrollTo(0,0)}}><Cpu size={19}/> Devices</button>
-          <Updates/>
-          <button className="nav-item" onClick={()=>studio('telemetry')}><Activity size={19}/> Diagnostics</button>
+          <button aria-current={area==='lighting'?'page':undefined} onClick={()=>navigate('lighting')}><Sparkles size={18}/> Lighting</button>
+          <button aria-current={hardware?'page':undefined} onClick={()=>navigate('devices')}><Keyboard size={18}/> Devices</button>
+          <button aria-current={area==='profiles'?'page':undefined} onClick={()=>navigate('profiles')}><Save size={18}/> Profiles</button>
+          <button aria-current={area==='settings'?'page':undefined} onClick={()=>navigate('settings')}><Settings2 size={18}/> Settings</button>
         </nav>
-        <div className="side-status"><span className={active?'status-light on':'status-light'}/><div><b>{active?'Active capture':'Inactive capture'}</b><small>{screens.length} screen{screens.length!==1?'s':''} · {signal}</small></div></div>
-        <div className="sidebar-bottom">
-          <details className="app-preferences"><summary><Settings2 size={17}/> Settings</summary><label>Language / Langue<select aria-label="Language / Langue" defaultValue={localStorage.getItem("lc10-lang")||"en"} onChange={e=>{localStorage.setItem("lc10-lang",e.target.value);location.reload()}}><option value="en">English</option><option value="fr">Français</option></select></label><Diagnostics/><button className="secondary-btn" onClick={()=>{showHardware(false);showGuide(true);window.scrollTo(0,0)}}>Run setup wizard</button><label className="startup-option"><input type="checkbox" checked={comfort} onChange={e=>setComfort(e.target.checked)}/> High contrast</label><small>Larger text, reinforced edges and high contrast.</small><label className="startup-option"><input type="checkbox" checked={startup} onChange={e=>void changeStartup(e.target.checked)}/> Start with Windows</label><small role="status">{startupNote||(startup?"Enabled":"Disabled")}</small><label className="startup-option"><input type="checkbox" checked={resumeCapture} onChange={e=>{attemptedResume.current=true;setResumeCapture(e.target.checked);if(e.target.checked&&screensRef.current.length)updateScreens(screensRef.current)}}/> Recapture screen and audio captures on startup</label><small>Upon authorization. Windows may require a new validation.</small></details><button className="nav-item" onClick={()=>window.lumaCircuit?.hide?.()}><Eye size={17}/> Hide in notification area</button><button className="nav-item" onClick={()=>window.lumaCircuit?.quit?.()}><Power size={17}/> Leave LumaCircuit</button>
-        </div>
-      </aside>
-
-      <main className={"main-content"+(hardware?" hardware-page":simple?" simple-page":"")}>
-        <header className="topbar">
-          <div><h1>{hardware?'Devices':simple?'My lighting':'Studio Light'}</h1><p className="top-subtitle">{modes.find(m=>m.id===mode)?.name} · {signal}</p></div>
-          <div className="header-settings">
-            <div className="view941" role="group" aria-label="Interface">
-              <button aria-pressed={simple} onClick={()=>view(true)}>Simple</button>
-              <button aria-pressed={!simple} onClick={()=>view(false)}>Studio</button>
-            </div>
-            <label className="perf-choice">Performance<select aria-label="Performance Profile" value={perf} onChange={e=>setPerf(performanceMode(e.target.value))}>{Object.entries(profiles).map(([id,v])=><option key={id} value={id}>{v.label} · {v.hz} Hz</option>)}</select></label><button className="secondary-btn" onClick={saveProfile}><Save size={16}/> Save Profile</button></div>
-        </header>
-<section className="profileShelf"><ProfilePanel startup={startup} startupNote={startupNote} changeStartup={changeStartup} plan={plan} savePlan={persistPlan} configuration={configuration} devices={deviceLabel} bootNote={bootNote} current={profileId} chooseId={chooseProfile} items={named} change={setNamedProfiles} settings={settingsSnapshot} apply={p=>{bootHandled.current=true;applyProfile(p)}}/></section>
-{!simple&&!hardware&&mode==="audio"&&<section className="audioShelf">{playbackControl}</section>}
-
-        {!hardware&&guide&&<Welcome demo={()=>{pick('');setMode('wave');choose('rainbow')}} startup={startup} changeStartup={changeStartup} startupNote={startupNote} resume={resumeOutputs} setResume={setResumeOutputs} automatic={!plan.fallback} close={closeGuide} start={()=>{closeGuide();showHardware(true);window.scrollTo(0,0)}}/>}
-        {simple&&!hardware&&<section className="easy">
-          <h2>Choose an Effect</h2>
-          <div className="scenes">{scenes.map(scene=><button key={scene.id} aria-pressed={mode===scene.id} onClick={()=>{pick('');setMode(scene.id)}}>
-            {scene.art}<strong>{scene.name}</strong>{mode===scene.id&&<span><Check size={16}/> Assets</span>}
-          </button>)}</div>
-          {(!generated||active||captureStarting)&&<div className="easy-source">{playbackControl}
-            <span role="status">{captureError&&!active?captureError.help:mode==='audio'&&demo?'Soundless demo on enabled outputs':active?(mode==='audio'&&!audioReady?'Audio not available · check source':screenName||'Active capture'):mode==='audio'?'Capture the sound of the PC or try demo.':'Choose a screen to pick up its colors.'}</span>
-            {mode==='audio'&&<button className="secondary-btn" onClick={()=>setDemo(!demo)}>{demo?'Stop demo':'Silent demo'}</button>}
-            <button className="primary-btn" onClick={active||captureStarting?stopCapture:openCapturePicker}>{active?'Stop capture':captureStarting?'Cancel':'Start capture'}</button>
+        <small className="ux-version">0.13.0</small>
+      </header>
+      <main className={"main-content ux-main"+(hardware?" hardware-page":"")}>
+        <header className="topbar ux-title">
+          <h1>{area==='lighting'?'Lighting':hardware?'Devices':area==='profiles'?'Profiles':'Settings'}</h1>
+          {area==='lighting'&&<div className="header-settings">
+            <div className="view941" role="group" aria-label="Interface"><button aria-pressed={simple} onClick={()=>view(true)}>Simple</button><button aria-pressed={!simple} onClick={()=>view(false)}>Studio</button></div>
+            <select aria-label="Load profile" value="" onChange={e=>{
+              const p=named.find(p=>p.id===e.target.value)
+              if(p){pick('');freeze(null);bootHandled.current=true;applyProfile(p.settings);chooseProfile(p.id);setAdvanced('effect')}
+            }}><option value="" disabled>Load profile</option>{named.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
+            <button className="secondary-btn" onClick={saveCopy}><Save size={16}/> Save as new profile</button>
           </div>}
-          <div className="easy-body">
-            <div className="easy-left">
-              <section className="panel">
-                <div className="easy-line"><h3>Live preview</h3><span>{generated?styles[style]:demo&&mode==='audio'?'Demo':active?'Active capture':'Without capture'}</span></div>
-                <div className="keyboard-preview-wrap">
-                  {visibleUI&&<Board project={projectFrame} toggleProject={v=>{setProjectFrame(v);localStorage.setItem("lc10-project",v?"yes":"no")}} fit={fit} set={setFit} spot={spot} pick={pick} grid={shown} trigger={trigger} signalActive={hardwarePreview.signal}/>}
-                </div>
-                <div className="easy-line"><small>{overlay||mode==='reactive'?'Tap or click on a button to test.':'Enable Pulsar to react to key presses.'}</small><span>{lastKey||''}</span></div>
-              </section>
-              <section className="easy-line panel"><div><h3>My devices</h3><p>{hardwarePreview.items.map(i=>i.name).join(' · ')||(hardwarePreview.signal?'Active signalRGB':'Detect and enable your devices.')}</p></div>
-                <button className="secondary-btn" onClick={()=>{showHardware(true);window.scrollTo(0,0)}}>Manage</button>
-              </section>
+        </header>
+        {area==='lighting'&&notice&&<p className="ux-notice" role="status">{notice}</p>}
+        {area==='lighting'&&guide&&<Welcome demo={()=>{pick('');setMode('wave');choose('rainbow')}} startup={startup} changeStartup={changeStartup} startupNote={startupNote} resume={resumeOutputs} setResume={setResumeOutputs} automatic={!plan.fallback} close={closeGuide} start={()=>{closeGuide();navigate('devices');window.scrollTo(0,0)}}/>}
+        <section className="ux-lighting" hidden={area!=='lighting'}>
+          <section ref={previewRef} className={'panel keyboard-panel ux-preview'+(expanded?' ux-expanded':'')}>
+            <div className="ux-preview-bar">
+              <div className="ux-tabs">
+                <button aria-pressed={!showDevices} onClick={()=>setShowDevices(false)}><Keyboard size={17}/> Live preview</button>
+                <button aria-pressed={showDevices} onClick={()=>{pick('');freeze(null);setShowDevices(true)}}><Cpu size={17}/> Device preview</button>
+              </div>
+              <div className="ux-tabs">
+                <span className="tiny-pill">{signal}</span>
+                {!showDevices&&!spot&&<button aria-label={still?'Resume preview':'Pause preview'} title={still?'Resume preview':'Pause preview'} onClick={()=>freeze(still?null:shown)}>{still?<Play size={16}/>:<Pause size={16}/>}</button>}
+                <button aria-label={expanded?'Reduce preview':'Expand preview'} title={expanded?'Reduce preview':'Expand preview'} onClick={()=>{expand(!expanded);requestAnimationFrame(()=>previewRef.current?.scrollIntoView({block:'start'}))}}>{expanded?<Minimize size={16}/>:<Maximize size={16}/>}</button>
+              </div>
             </div>
-            <section className="panel quick941">
-              <h3>Quick settings</h3>
+            {visibleUI&&area==='lighting'&&!showDevices&&<div className="keyboard-preview-wrap">
+                  <Board project={projectFrame} toggleProject={v=>{setProjectFrame(v);localStorage.setItem("lc10-project",v?"yes":"no")}} fit={fit} set={v=>{freeze(null);setFit(v)}} spot={spot} pick={v=>{freeze(null);pick(v)}} grid={still??shown} trigger={trigger} signalActive={hardwarePreview.signal}/>
+            </div>}
+            {visibleUI&&area==='lighting'&&showDevices&&<DevicePreview state={hardwarePreview} grid={shown} mouseColor={mouseColor}/>}
+            <div className="keyboard-foot"><span>{still?'Preview paused · lighting remains live':mode==='reactive'?'Tap or click on the keys to launch a reaction.':modes.find(m=>m.id===mode)?.detail}</span><span>Last key: <b>{lastKey||'—'}</b></span></div>
+          </section>
+          <div className="scenes ux-scenes">{scenes.map(scene=><button key={scene.id} aria-pressed={mode===scene.id} onClick={()=>{pick('');freeze(null);setMode(scene.id);setAdvanced('effect')}}><div><strong>{scene.name}</strong><small>{modes.find(m=>m.id===scene.id)?.detail}</small></div>{scene.art}</button>)}</div>
+          {mode==='audio'&&<div className="ux-audio">{playbackControl}{simple&&<button className="secondary-btn" aria-pressed={demo} onClick={()=>setDemo(v=>!v)}>{demo?'Stop demo':'Silent demo'}</button>}</div>}
+          {simple?<section className="panel quick941">
               {mode==='audio'&&<label>Viewer<select value={opts.view} onChange={e=>options({...opts,view:e.target.value,override:false})}>{views.map(v=><option key={v}>{v}</option>)}</select></label>}
               {generated&&<label>Animation<select value={style} onChange={e=>choose(e.target.value as Style)}>{Object.entries(styles).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>}
-              {generated&&style!=='rainbow'&&keyColors}
+              {generated&&style!=='rainbow'&&<div className="ux-quick-palette">{keyColors}</div>}
               {mode==='audio'&&<>
                <Symmetry opts={opts} options={options}/>
                <label>Color source<select aria-label="Color source" value={opts.frequency||(opts.view==='Chromatic frequencies'&&!opts.override)?'frequency':opts.rgb?'rgb':'palette'} onChange={e=>options({...opts,override:true,rgb:e.target.value==='rgb',frequency:e.target.value==='frequency'})}>
@@ -772,20 +779,23 @@ function App() {
                 {name:'Brightness',v:brightness,set:setBrightness},
                 ...(!generated?[{name:'Smoothing',v:smoothing,set:setSmoothing}]:style!=='solid'&&!(mode==='reactive'&&style==='fade')?[{name:'Speed',v:speed,set:setSpeed}]:[])
               ].map(({name,v,set})=><label key={name}><span className="easy-line">{name}<span>{v} %</span></span><input type="range" value={v} onChange={e=>set(+e.target.value)}/></label>)}
-              <details><summary>Fine adjustment</summary><label>Effect width<input type="range" min="1" max="100" value={width} onChange={e=>setWidth(+e.target.value)}/></label></details><label>Pulsar<select value={burst} onChange={e=>setBurst(e.target.value)}>{['Stopped','Ring','Star','Horizontal','Fireworks'].map(b=><option key={b}>{b}</option>)}</select></label>
+              <details><summary>Fine adjustment</summary><label>Minimum lighting · {tone.minimum}%<input type="range" min="0" max="100" value={tone.minimum} onChange={e=>adjustTone({minimum:+e.target.value})}/></label><label>Effect width<input type="range" min="1" max="100" value={width} onChange={e=>setWidth(+e.target.value)}/></label></details><label>Pulsar<select value={burst} onChange={e=>setBurst(e.target.value)}>{['Stopped','Ring','Star','Horizontal','Fireworks'].map(b=><option key={b}>{b}</option>)}</select></label>
               {window.lumaCircuit?.enablePulse&&<div>
                 <label className="easy-check"><input type="checkbox" checked={outside} onChange={e=>{const on=e.target.checked;setOutside(on);localStorage.setItem('lc94-pulse',on?'on':'off')}}/> React in the background</label>
                 <small role="status">{!outside?'Reaction limited to this window.':!pulseWanted?'Available with Pulsar or Reactive Keyboard.':pulseStatus.startsWith('error')?'Module stopped · opens Studio to restart it.':received?'External impulse received':origin==='key'?'Localized effect on keys.':'Impulse without position.'}</small>
                 {outside&&originPicker}
               </div>}
-              <button className="text-button" onClick={()=>studio('effect-settings')}>All settings in Studio →</button>
-            </section>
-          </div>
-        </section>}
-        <section className="hero-card" id="capture">
+          </section>:inspector}
+            {!simple&&mode==='audio'&&<div className="audio-monitor"><div className="audio-monitor-head"><div><h3>Frequency analysis</h3><small>{demo?'Simulated data without sound':audioReady?'Live System Audio':'Start capture or demo'}</small></div><button className="secondary-btn" aria-pressed={demo} onClick={()=>setDemo(v=>!v)}>{demo?'Stop demo':'Silent demo'}</button></div>
+              <div className="frequency-meters">{ranges.map((z,i)=><div key={z.name}><strong>{z.name}</strong><div className="freq-track"><i style={{width:Math.round((shownAudio.zones?.[i]??0)*100)+'%',background:opts.frequencyColors?.[i]??defaultFrequencyColors[i]}}/></div><small>{z.lo}–{z.hi} Hz</small></div>)}</div>
+              {demo&&<small>The demo also animates already enabled RGB outputs. No sound is generated.</small>}
+            </div>}
+        </section>
+        {/* Keep capture elements and the hardware bridge mounted across navigation. */}
+        <section className="hero-card" id="capture" hidden={area!=='lighting'||(generated&&!active&&!captureStarting&&!captureError)}>
           <div className="hero-copy">
             <h2>Screen and audio capture</h2>
-            <p role="status">{notice}</p>
+            {captureError && <div className="capture-error" role="alert"><strong>{captureError.title}</strong><p>{captureError.help}</p><details><summary>See technical details</summary><code>{captureError.technical}</code></details></div>}
             <details className="quick-start"><summary>First steps</summary><button className="secondary-btn" onClick={()=>{showGuide(true);window.scrollTo(0,0)}}>Run setup wizard</button><ol><li>Choose an effect or try audio demo without sound.</li><li>For audio or screen, start the capture and select a screen.</li><li>In Physical Output, select SignalRGB or OpenRGB according to your devices.</li></ol><button className="secondary-btn" onClick={()=>{pick('');setMode('audio');setDemo(true)}}>Try Audio Demo</button></details>
             <div className="hero-buttons">
               <button className="primary-btn" onClick={openCapturePicker} disabled={captureStarting || active}>
@@ -806,36 +816,16 @@ function App() {
             {!active&&<div className="capture-placeholder"><Monitor/><strong>No capture</strong><small>Only required for screen and audio modes.</small></div>}
           </div>
         </section>
-
-        <div className="section-heading" id="effects"><div><h3>Choose an Effect</h3></div><button className="text-button" onClick={()=>{const e=document.getElementById("profiles") as HTMLDetailsElement;if(e){e.open=true;e.scrollIntoView({block:"center"})}}}>Manage profiles <ChevronDown size={15}/></button></div>
-        <section className="mode-grid">
-          {modes.map(m => {
-            const Icon = m.icon;
-            return <button key={m.id} className={`mode-card ${mode===m.id?"mode-active":""}`} aria-pressed={mode===m.id} onClick={()=>{pick("");setMode(m.id)}}>
-              <div className="mode-icon"><Icon size={20}/></div><div className="mode-text"><b>{m.name}</b><small>{m.detail}</small></div>
-              {mode===m.id && <Check size={17} className="mode-check"/>}
-            </button>;
-          })}
-        </section>
-
-        <div className="content-grid">
-          <section className="panel keyboard-panel">
-            <div className="panel-header"><div><h3>Live preview</h3><p>{mode==="reactive"?"Tap or click on the keys to launch a reaction.":modes.find(m=>m.id===mode)?.detail}</p></div><span className="tiny-pill">{signal}</span></div>
-            <div>
-              <div className="keyboard-preview-wrap">
-                {visibleUI&&!simple&&<Board project={projectFrame} toggleProject={v=>{setProjectFrame(v);localStorage.setItem("lc10-project",v?"yes":"no")}} fit={fit} set={setFit} spot={spot} pick={pick} grid={shown} trigger={trigger} signalActive={hardwarePreview.signal}/>}
-              </div>
-            </div>
-            <div className="keyboard-foot"><span><i className="legend-dot cyan-dot"/> {active && mode === "screen" ? "Colors from the actual capture" : <>Effect: {modes.find(m=>m.id===mode)?.name}</>}</span><span>Last key: <b>{lastKey || "—"}</b></span></div>
-            {mode==='audio'&&<div className="audio-monitor"><div className="audio-monitor-head"><div><h3>Frequency analysis</h3><small>{demo?'Simulated data without sound':audioReady?'Live System Audio':'Start capture or demo'}</small></div><button className="secondary-btn" aria-pressed={demo} onClick={()=>setDemo(v=>!v)}>{demo?'Stop demo':'Silent demo'}</button></div>
-              <div className="frequency-meters">{ranges.map((z,i)=><div key={z.name}><strong>{z.name}</strong><div className="freq-track"><i style={{width:Math.round((shownAudio.zones?.[i]??0)*100)+'%',background:opts.frequencyColors?.[i]??defaultFrequencyColors[i]}}/></div><small>{z.lo}–{z.hi} Hz</small></div>)}</div>
-              {demo&&<small>The demo also animates already enabled RGB outputs. No sound is generated.</small>}
-            </div>}
-            <button className="secondary-btn open-devices" onClick={()=>{showHardware(true);window.scrollTo(0,0)}}><Cpu size={17}/> Manage devices</button>
-            {visibleUI&&!simple&&!hardware&&<DevicePreview state={hardwarePreview} grid={shown} mouseColor={mouseColor}/>}
+        <div hidden={area!=='profiles'} className="ux-profiles">
+<section className="profileShelf"><ProfilePanel startup={startup} startupNote={startupNote} changeStartup={changeStartup} plan={plan} savePlan={persistPlan} configuration={configuration} devices={deviceLabel} bootNote={bootNote} current={profileId} chooseId={chooseProfile} items={named} change={setNamedProfiles} settings={settingsSnapshot} apply={p=>{bootHandled.current=true;applyProfile(p)}}/></section>
+        </div>
+        <div className="ux-settings" hidden={area!=='settings'}>
+          <section className="panel ux-advanced"><h2>Appearance and startup</h2>
+<div className="app-preferences"><label>Language / Langue<select aria-label="Language / Langue" defaultValue={localStorage.getItem("lc10-lang")||"en"} onChange={e=>{localStorage.setItem("lc10-lang",e.target.value);location.reload()}}><option value="en">English</option><option value="fr">Français</option></select></label><button className="secondary-btn" onClick={()=>{navigate('lighting');showGuide(true);window.scrollTo(0,0)}}>Run setup wizard</button><label className="startup-option"><input type="checkbox" checked={comfort} onChange={e=>setComfort(e.target.checked)}/> High contrast</label><small>Larger text, reinforced edges and high contrast.</small><label className="startup-option"><input type="checkbox" checked={startup} onChange={e=>void changeStartup(e.target.checked)}/> Start with Windows</label><small role="status">{startupNote||(startup?"Enabled":"Disabled")}</small><label className="startup-option"><input type="checkbox" checked={resumeCapture} onChange={e=>{attemptedResume.current=true;setResumeCapture(e.target.checked);if(e.target.checked&&screensRef.current.length)updateScreens(screensRef.current)}}/> Recapture screen and audio captures on startup</label><small>Upon authorization. Windows may require a new validation.</small></div><button className="secondary-btn" onClick={()=>window.lumaCircuit?.hide?.()}><Eye size={17}/> Hide in notification area</button><button className="secondary-btn" onClick={()=>window.lumaCircuit?.quit?.()}><Power size={17}/> Leave LumaCircuit</button>
+            <label>Keyboard glow · {glow}%<input type="range" min="0" max="100" value={glow} disabled={!profile.glow} onChange={e=>setGlow(+e.target.value)}/></label>
+            <label className="perf-choice">Performance<select aria-label="Performance Profile" value={perf} onChange={e=>setPerf(performanceMode(e.target.value))}>{Object.entries(profiles).map(([id,v])=><option key={id} value={id}>{v.label} · {v.hz} Hz</option>)}</select></label>
           </section>
-
-          {inspector}
+          <section className="panel ux-advanced"><h2>Help and updates</h2><Updates/><Diagnostics/></section>
           <section className="telemetry-panel panel" id="telemetry">
             <div className="panel-header"><div><h3>Diagnosis of capture</h3><p>Values calculated from active capture</p></div><Activity size={18}/></div>
             <div className="telemetry-grid">
@@ -848,9 +838,9 @@ function App() {
             <div className="telemetry-footer"><span className={active?"green-text":""}><span className="tiny-dot"/> {status}</span><span>{active ? screenName : "No capture"} · {audioReady ? "Audio connected system" : "Audio not connected"}</span></div>
             {captureError && <div className="capture-error" role="alert"><strong>{captureError.title}</strong><p>{captureError.help}</p><details><summary>See technical details</summary><code>{captureError.technical}</code></details></div>}
           </section>
-          <Bridge screenProject={screenProject} resume={resumeOutputs} setResume={setResumeOutputs} onSetup={detected} previewVisible={visibleUI} visible={hardware} performance={profile} onPreview={setHardwarePreview} routes={routes} setRoutes={setRoutes} screens={screens} calibrationGrid={spot?shown:null} routedOutputs={routedOutputs} grid={grid} signalGrid={signalGrid} keys={keyLabels}/>
         </div>
-        <footer className="footer"><span>LumaCircuit 0.12.0</span><span>Local processing · Windows</span></footer>
+          <Bridge screenProject={screenProject} resume={resumeOutputs} setResume={setResumeOutputs} onSetup={detected} previewVisible={visibleUI} visible={hardware} performance={profile} onPreview={setHardwarePreview} routes={routes} setRoutes={setRoutes} screens={screens} calibrationGrid={spot?shown:null} routedOutputs={routedOutputs} grid={grid} signalGrid={signalGrid} keys={keyLabels}/>
+        <footer className="footer"><span>LumaCircuit 0.13.0</span><span>Local processing · Windows</span></footer>
       </main>
 
       {capturePickerOpen && (

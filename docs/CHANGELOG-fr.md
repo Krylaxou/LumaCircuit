@@ -1,3 +1,10 @@
+## 0.13.0 — Expérience utilisateur
+
+- Naviguez entre Éclairage, Appareils, Profils et Réglages. Simple et Studio partagent le même aperçu. Agrandissez-le ou mettez-le en pause et réglez son halo indépendamment des LED physiques.
+- Retrouvez les réglages de Studio par effet, contraste, Pulsar et association des écrans. Les nouvelles installations démarrent en mode Simple. Les préférences existantes sont conservées.
+- Enregistrez une copie depuis Éclairage. Pour remplacer un profil, sélectionnez-le dans Profils et utilisez la commande de mise à jour.
+- Validation physique Windows en attente.
+
 ## 0.12.0 — Creative Lighting
 
 - Créez des dégradés de 1 à 16 couleurs, choisissez parmi 50 palettes et partagez vos créations en JSON. L’éditeur propose un aperçu en modes Simple et Studio.

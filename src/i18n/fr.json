@@ -1080,5 +1080,20 @@
  "Two soft peaks driven by the spectrum.": "Deux pics diffus réagissent au spectre sonore.",
  "A rotating arc expands with the beat.": "Un arc en rotation grandit au rythme du son.",
  "A traveling halo follows the bass.": "Un halo lumineux suit les basses.",
- "Frequency ribbons with soft edges.": "Des rubans aux contours doux réagissent aux fréquences."
+ "Frequency ribbons with soft edges.": "Des rubans aux contours doux réagissent aux fréquences.",
+ "Load profile": "Charger un profil",
+ "Save as new profile": "Nouveau profil",
+ "Advanced settings": "Réglages avancés",
+ "Effect and colors": "Effet et couleurs",
+ "Contrast and light": "Contraste et lumière",
+ "Screen routing": "Association des écrans",
+ "Appearance and startup": "Apparence et démarrage",
+ "Help and updates": "Aide et mises à jour",
+ "Keyboard glow ·": "Halo du clavier ·",
+ "Device preview": "Aperçu des appareils",
+ "Pause preview": "Suspendre l’aperçu",
+ "Resume preview": "Reprendre l’aperçu",
+ "Expand preview": "Agrandir l’aperçu",
+ "Reduce preview": "Réduire l’aperçu",
+ "Preview paused · lighting remains live": "Aperçu en pause · éclairage actif"
 }

@@ -52,9 +52,14 @@ with sync_playwright() as pw:
  return c.captureStream(10)
  }
  }""")
+ page.locator('.ux-scenes button').filter(has_text='Screen').click()
  click('Start capture')
  page.locator('.capture-source-grid button').first.click()
  wait_until(page,"captureCalls.length===2")
+ assert page.evaluate('captureCalls')==[True,False]
+ for name in ['Profiles','Settings','Devices','Lighting']:
+  page.locator('nav').get_by_role('button',name=name,exact=True).click()
+  assert page.locator('video.capture-video').evaluate('v=>!!v.srcObject&&v.srcObject.getVideoTracks()[0].readyState==="live"'),name
  assert page.evaluate('captureCalls')==[True,False]
  click('Stop capture')
  page.evaluate('window.allFail=true')

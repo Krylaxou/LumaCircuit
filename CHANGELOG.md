@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0 · User Experience
+
+- Switch between Lighting, Devices, Profiles and Settings. Simple and Studio share a keyboard preview. Pause or enlarge it and adjust glow independently of physical brightness.
+- Browse Studio controls by effect, contrast, Pulsar and screen routing. New installations start in Simple. Existing view preferences are retained.
+- Save a copy from Lighting. To replace a saved configuration, select it in Profiles and use Update.
+- Windows device validation is pending.
+
 ## 0.12.0 · Creative Lighting
 
 - Create gradients with up to 16 colors, choose from 50 presets and share palettes as JSON. Edit in Simple or Studio and preview the result before applying.

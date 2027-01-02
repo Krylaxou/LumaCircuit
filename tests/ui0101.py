@@ -117,7 +117,7 @@ with sync_playwright() as pw:
  expect(page.get_by_role('checkbox',name='ROCCAT Pyro · 105 LED')).to_be_checked()
  expect(page.locator('.passive-card').filter(has_text='Additional USB keyboard')).to_be_visible()
 
- click('Simple')
+ click('Lighting')
  click('Visual alignment')
  frame=page.get_by_test_id('calibration-rect')
  frame.locator('.cal-drag').focus()
@@ -130,23 +130,24 @@ with sync_playwright() as pw:
  assert g!=page.evaluate('window.sentCfg[2].gridOverride')
  click('Complete calibration')
  click('Studio')
- page.get_by_role('button',name='Audio',exact=True).first.click()
- assert page.locator('.audioShelf').get_by_text('Listen to Windows audio').is_visible()
- assert page.locator('main > .profileShelf #profiles').count()==1
- # All optional shelves must precede effects and the main preview grid.
- for width in (960,1280,1440):
+ page.locator('.ux-scenes button').filter(has_text='Audio').click()
+ assert page.locator('.ux-audio').get_by_text('Listen to Windows audio').is_visible()
+ assert page.locator('.ux-profiles #profiles').count()==1
+ for width in (940,1280,1440):
   page.set_viewport_size({'width':width,'height':920})
+  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
+  assert page.locator('.ux-preview').is_visible()
   assert page.evaluate('''() => {
-   const box=s=>document.querySelector(s).getBoundingClientRect();
-   return box('.profileShelf').bottom<=box('.audioShelf').top &&
-    box('.mode-grid').bottom<=box('.content-grid').top &&
-    box('.content-grid').bottom<=box('.footer').top;
+   const box=s=>document.querySelector(s).getBoundingClientRect()
+   return box('.ux-preview').bottom<=box('.ux-scenes').top &&
+    box('.ux-scenes').bottom<=box('#effect-settings').top &&
+    box('#effect-settings').bottom<=box('.footer').top
   }'''),width
  page.set_viewport_size({'width':1440,'height':920})
 
- page.locator('.app-preferences summary').first.click()
+ click('Settings')
  box=page.locator('.app-preferences').get_by_label('Start with Windows')
- box.uncheck();expect(page.get_by_text('Disabled at Windows sign-in',exact=True).first).to_be_visible()
+ box.uncheck();expect(page.locator('.app-preferences').get_by_text('Disabled at Windows sign-in',exact=True)).to_be_visible()
  page.get_by_label('Language / Langue').select_option('fr')
  expect(page.locator('html')).to_have_attribute('lang','fr')
  expect(page.get_by_text('Réglages',exact=True).first).to_be_visible()

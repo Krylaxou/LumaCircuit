@@ -18,7 +18,7 @@ export const Board=memo(function Board({project,toggleProject,fit,set,spot,pick,
  {rows.map((row,i)=>row.map((key,j)=>{
    const rgb=grid[i][j],col='rgb('+rgb.join(',')+')'
    return <button type="button" className="keycap" key={key.code} title={key.code} aria-label={key.code} onClick={()=>trigger(i,j)}
-   style={{left:key.x*100/span+'%',width:'calc('+key.w*100/span+'% - 3px)',top:i*100/6+'%',height:'calc('+key.h*100/6+'% - 4px)',background:col,boxShadow:'0 0 6px '+col,color:rgb[0]*.299+rgb[1]*.587+rgb[2]*.114<130?'#fff':'#05111a'}}>{key.label}</button>
+   style={{left:key.x*100/span+'%',width:'calc('+key.w*100/span+'% - 3px)',top:i*100/6+'%',height:'calc('+key.h*100/6+'% - 4px)','--key-ink':col,background:col,boxShadow:'0 0 6px '+col,color:rgb[0]*.299+rgb[1]*.587+rgb[2]*.114<130?'#fff':'#05111a'} as React.CSSProperties}>{key.label}</button>
  }))}
  </div>
  {spot&&<div className="fit6"><b>{spot==="__frame__"?"Highlighter frame":spot==="__rect__"?"Whole turquoise rectangle":"Turquoise benchmark · "+spot}</b>

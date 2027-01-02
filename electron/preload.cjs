@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld("lumaCircuit", {
   onBands:fn=>{const cb=(_,v)=>fn(v);ipcRenderer.on('audio:bands',cb);return ()=>ipcRenderer.removeListener('audio:bands',cb)},
   setLanguage:lang=>ipcRenderer.invoke('app:language',lang),
   appName: "LumaCircuit",
-  appVersion: "0.12.0",
+  appVersion: "0.13.0",
   platform: process.platform,
   onWindowActive:fn=>{const notify=(_,v)=>fn(v);ipcRenderer.on('ui:visible',notify);ipcRenderer.send('ui:request');return ()=>ipcRenderer.removeListener('ui:visible',notify)},
   enablePulse:value=>ipcRenderer.invoke("pulse:enable",value),
