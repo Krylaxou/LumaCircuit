@@ -1,4 +1,10 @@
-## 0.11.0 — Matériel et compatibilité (version de test)
+## 0.12.0 — Creative Lighting
+
+- Créez des dégradés de 1 à 16 couleurs, choisissez parmi 50 palettes et partagez vos créations en JSON. L’éditeur propose un aperçu en modes Simple et Studio.
+- Découvrez Rubans de soie, Spirale prismatique et Danse des braises, quatre nouveaux visualiseurs et des options de symétrie audio. La liaison des palettes audio et animation est facultative.
+- Utilisez une palette ou un cycle RVB pour le fond et une palette pour Pulsar. Les profils existants restent pris en charge. La validation matérielle sous Windows reste à faire.
+
+## 0.11.0 — Matériel et compatibilité
 
 - Filtre par catégorie et compteurs de sorties actives, réservées ou sans LED accessible. Reconnaissance élargie des noms de contrôleurs et systèmes de refroidissement. La présence USB seule ne garantit pas la compatibilité RGB.
 - Disposition par zone sur les contrôleurs compatibles hors clavier, avec anneau, ruban horizontal, mémoire verticale ou contour. Signalement des connecteurs sans LED configurée, sans modifier leur longueur.

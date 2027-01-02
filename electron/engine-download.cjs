@@ -21,7 +21,7 @@ async function fetchFile(url,file,{hosts,max,signal,onProgress=()=>{},attemptMs=
   if(depth>4||!trustedUrl(current,hosts))throw Error('Unauthorised redirection')
   if(controller.signal.aborted)throw Error('Cancelled or expired download')
   const response=await new Promise((resolve,reject)=>{
-   const req=https.get(current,{signal:controller.signal,headers:{'User-Agent':'LumaCircuit/0.11.0','Accept':'application/octet-stream'}},resolve)
+   const req=https.get(current,{signal:controller.signal,headers:{'User-Agent':'LumaCircuit/0.12.0','Accept':'application/octet-stream'}},resolve)
    req.setTimeout(20000,()=>req.destroy(Error('Network time exceeded')));req.on('error',reject)
   })
   if([301,302,303,307,308].includes(response.statusCode)){

@@ -30,8 +30,8 @@ Choose **Simple** for everyday controls or **Studio** for detailed customization
 
 | Experience | What you can do |
 | :--- | :--- |
-| 🎨 **Animations** | Customize colors, palettes, waves and dynamic lighting effects. |
-| 🎵 **Audio visualizer** | React to Windows playback with frequency-based colors and smoothing. |
+| 🎨 **Animations** | Create gradients with up to 16 colors, choose from 50 presets, share palettes and customize dynamic lighting effects. |
+| 🎵 **Audio visualizer** | Choose from 22 visualizers with frequency-based colors, smoothing and optional symmetry. |
 | 🖥️ **Screen reactive** | Sample screen colors across displays and route them to individual devices. |
 | ⌨️ **Keyboard reactive** | Create ripples and Pulsar overlays, including optional background reactions. |
 | 💡 **Device control** | Preview supported lighting, calibrate keyboard layouts and configure exposed LED zones. |

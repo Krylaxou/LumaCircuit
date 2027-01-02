@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.11.0 · Universal Hardware (test candidate)
+## 0.12.0 · Creative Lighting
+
+- Create gradients with up to 16 colors, choose from 50 presets and share palettes as JSON. Edit in Simple or Studio and preview the result before applying.
+- Try Silk ribbons, Prism spiral and Ember drift, plus four new audio views with optional symmetry. Audio and animation palettes can be linked or kept separate.
+- Use palette or cycling RGB backgrounds and palette-based Pulsar highlights. Existing profiles remain supported. Windows device testing is pending.
+
+## 0.11.0 · Universal Hardware
 
 - Filter SDK devices by category and see active, reserved and unavailable LED counts. Recognize more cooling and controller names, including passive Windows USB entries. USB presence alone does not grant RGB control.
 - Select independent ring, horizontal, vertical or perimeter layouts for multi-LED zones on supported non-keyboard controllers. Mixed controllers can now show unconfigured headers next to working zones. No resizing or firmware changes.

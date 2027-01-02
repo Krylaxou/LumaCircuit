@@ -1,13 +1,14 @@
 import {mix,hslToRgb,type RGB} from './color'
 import {defaultFrequencyColors,ranges,type AudioLevels} from './audio'
 export const defaults={
- view:'Bars',gain:130,gate:2,flip:false,rgb:false,rate:24,span:100,offset:0,bass:100,mids:100,treble:100,
+ view:'Bars',symmetry:'off',override:false,gain:130,gate:2,flip:false,rgb:false,rate:24,span:100,offset:0,bass:100,mids:100,treble:100,
  glow:12,tips:25,response:100,spread:100,reverse:false,mono:false,
  attack:45,release:220,softness:65,depth:80,frequency:false,focus:-1,frequencyColors:defaultFrequencyColors
 }
 export type Opts=typeof defaults
-export const views=['Bars','Mirror','Pulsation','Degraded','Spectrum','Tunnel','Wave','Rays','Diamond','Fader','Fluid equalizer','Neon line','Northern Aurora','Bass wave','Bloom','Comet','Cascade','Chromatic frequencies']
+export const views=['Bars','Mirror','Pulsation','Degraded','Spectrum','Tunnel','Wave','Rays','Diamond','Fader','Fluid equalizer','Neon line','Northern Aurora','Bass wave','Bloom','Comet','Cascade','Chromatic frequencies','Twin peaks','Orbit','Afterglow','Velvet']
 export const descriptions:Record<string,string>={
+ 'Twin peaks':'Two soft peaks driven by the spectrum.','Orbit':'A rotating arc expands with the beat.','Afterglow':'A traveling halo follows the bass.','Velvet':'Frequency ribbons with soft edges.',
  'Bars':'Reactive classic bars.','Mirror':'Propagation from the center.','Pulsation':'The whole keyboard breathes at the rhythm of the volume.','Degraded':'Degraded in colors modulated by sound.','Spectrum':'24 bandes logarithmiques.','Tunnel':'Animated rings.','Wave':'Horizontal sound wave.','Rays':'Radiation around the center.','Diamond':'Geometric expansion.',
  'Fader':'Mild horizontal degrade with progressive melt.','Fluid equalizer':'Interpolated spectrum, height and soft edges.','Neon line':'Light frequency line and halo.','Northern Aurora':'Soft gradients, frequency-modulated.','Bass wave':'Wave that extends from the bass.','Bloom':'Energy-modulated central flowering.','Comet':'Light trail on the move.','Cascade':'Downward ripples.','Chromatic frequencies':'Six zones, one color per frequency range.'
 }
@@ -32,9 +33,11 @@ export function spectrum(audio:AudioLevels,settings:Opts,paint:(x:number)=>RGB,n
  const t=now*o.rate/1000*(o.reverse?-1:1),rad=Math.PI/180
  const soft=.08+o.softness/100*.65
  const depth=o.depth/100
- const smoothMode=['Fader','Fluid equalizer','Neon line','Northern Aurora','Bass wave','Bloom','Comet','Cascade','Chromatic frequencies'].includes(o.view)
- const global=['Pulsation','Tunnel','Diamond','Bloom','Bass wave','Comet'].includes(o.view)
+ const smoothMode=['Fader','Fluid equalizer','Neon line','Northern Aurora','Bass wave','Bloom','Comet','Cascade','Chromatic frequencies','Twin peaks','Orbit','Afterglow','Velvet'].includes(o.view)
+ const global=['Pulsation','Tunnel','Diamond','Bloom','Bass wave','Comet','Orbit','Afterglow'].includes(o.view)
  return (x:number,y:number)=>{
+  if(o.symmetry==='x'||o.symmetry==='both')x=Math.abs(2*x-15)
+  if(o.symmetry==='y'||o.symmetry==='both')y=5-Math.abs(2*y-5)
   const u=unit(o.flip?1-x/15:x/15),v=(5-y)/5,center=Math.abs(v-.5)*2,d=Math.hypot((u-.5)*2,(v-.5)*1.3)
   const k=Math.min(2,Math.floor(u*3)),z=Math.min(5,Math.floor(u*6))
   const source=o.mono?volume:smoothMode?sample(zones,u):levels[k]
@@ -42,6 +45,18 @@ export function spectrum(audio:AudioLevels,settings:Opts,paint:(x:number)=>RGB,n
   let energy=source,level=source*6-v*5,color=k/2,peak=0
   const edge=(height:number,pos:number)=>unit((height-pos)/soft+.5)
   switch(o.view){
+   case 'Twin peaks':energy=spec;level=spec*edge(spec,center);color=unit(.7*u+.3*center);break
+   case 'Orbit':{
+    const arc=.5+.5*Math.cos(Math.atan2(v-.5,u-.5)-t*rad*3)
+    energy=volume;color=arc;level=energy*arc*Math.exp(-Math.abs(d-.18-energy*depth)/soft);break
+   }
+   case 'Afterglow':{
+    energy=o.focus>=0?volume:levels[0];color=unit(d);level=energy*Math.exp(-Math.abs(d-energy*depth-.18*Math.sin(t*rad*5))/soft);break
+   }
+   case 'Velvet':{
+    const ridge=.5+.33*depth*Math.sin(8*u+t*rad*3+source*2)
+    color=unit(.6*u+.4*v);level=source*Math.exp(-Math.abs(v-ridge)/soft);break
+   }
    case 'Spectrum':energy=spec;level=energy*6-v*5;color=u;break
    case 'Mirror':level=source*3-(center*2.5-.5);break
    case 'Pulsation':energy=volume;level=volume;color=volume;break
@@ -62,8 +77,8 @@ export function spectrum(audio:AudioLevels,settings:Opts,paint:(x:number)=>RGB,n
   }
   if(!energy)return dark
   if(['Bars','Spectrum','Mirror','Diamond'].includes(o.view))peak=unit(1-Math.abs(level-1))*o.tips/100
-  const frequency=o.frequency||o.view==='Chromatic frequencies'
-  const freqIndex=['Spectrum','Fluid equalizer','Neon line','Cascade'].includes(o.view)?hzIndex(u):z
+  const frequency=o.frequency||(o.view==='Chromatic frequencies'&&!o.override)
+  const freqIndex=['Spectrum','Fluid equalizer','Neon line','Cascade','Twin peaks'].includes(o.view)?hzIndex(u):z
   const ink=frequency?(o.focus>=0?colors[o.focus]||dark:global||o.mono?weighted:colors[freqIndex]):o.rgb?hslToRgb(o.offset+t+3.6*o.span*(u*.82+v*.18),1,.5):paint(unit(color+(v-.5)*o.spread/200))
   return mix(dark,mix(ink,white,peak),Math.max(level,energy*o.glow/100))
  }

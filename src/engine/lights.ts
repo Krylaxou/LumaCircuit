@@ -1,5 +1,5 @@
 import {mix,hslToRgb,type RGB} from './color'
-export const styles={ripple:'Ripple',horizontal:'Horizontal',vertical:'Vertical',diagonal:'Diagonal',rain:'Rain',pulse:'Breathing',fade:'Found',solid:'Solid',rainbow:'Arc-en-ciel',fireworks:'Fireworks',aurora:'Polar veil',comets:'Twin Comets',tide:'Light tide'}
+export const styles={ripple:'Ripple',horizontal:'Horizontal',vertical:'Vertical',diagonal:'Diagonal',rain:'Rain',pulse:'Breathing',fade:'Found',solid:'Solid',rainbow:'Arc-en-ciel',fireworks:'Fireworks',aurora:'Polar veil',comets:'Twin Comets',tide:'Light tide',silk:'Silk ribbons',prism:'Prism spiral',ember:'Ember drift'}
 export type Style=keyof typeof styles
 export type Hit={x:number,y:number,time:number}
 const dark={r:0,g:0,b:0}
@@ -59,6 +59,9 @@ export function lights(style:Style,palette:(x:number)=>RGB,speed:number,width:nu
        const beam=(d:number)=>Math.max(0,1-Math.abs(d)/w)
        let value=0
        switch(style){
+         case 'silk': value=beam(h-Math.sin(u*.72+age*7)*age*2)*beam(u/(1+travel));break
+         case 'prism': value=beam(r-travel*.55)*(.55+.45*Math.cos(Math.atan2(h,u)*3-age*14));break
+         case 'ember': value=beam(h+travel*.35)*beam(u-Math.sin(age*7)*age);break
          case 'aurora': value=beam(h-Math.sin(u*.8+age*6)*age*2)*Math.exp(-Math.abs(u)/(w+age*6));break
          case 'comets': value=beam(Math.abs(u)-travel*.7)*beam(h-Math.sin(age*7)*Math.sign(u)*1.3);break
          case 'tide': value=.5*beam(r-travel*.6)+.5*beam(r-travel*.6+1.6);break
@@ -75,6 +78,22 @@ export function lights(style:Style,palette:(x:number)=>RGB,speed:number,width:nu
        if(value>strength){strength=value;colour=style==='rainbow'?hslToRgb(age*360,1,.5):style==='solid'?a:palette(age)}
      }
      return mix(dark,colour,strength)
+   }
+   if(style==='silk'){
+     const phase=x*.48-sign*t*1.6
+     const f=Math.abs(y-2.5-1.6*Math.sin(phase))
+     const g=Math.abs(y-2.5+1.6*Math.cos(phase*.75))
+     return mix(dark,palette(.5+.5*Math.sin(phase*.6+y*.8)),.13+.87*Math.exp(-Math.min(f,g)/w))
+   }
+   if(style==='prism'){
+     const dx=x-7.5,dy=y-2.5
+     return palette(.5+.5*Math.cos(Math.atan2(dy,dx)*3+Math.hypot(dx,dy)/w-t*sign*3))
+   }
+   if(style==='ember'){
+     const seed=fract(Math.sin(Math.floor(x)*83.11)*876.4)
+     const pos=fract(seed+t*(.15+.3*seed))*(7+w*2)
+     const fade=Math.exp(-Math.abs(pos-(reverse?y:5-y)-w)/w)
+     return mix(dark,palette(seed*.55+.45*fade),.06+.94*fade)
    }
    if(style==='aurora'){
      const wave=Math.sin(x*.51+t*sign*1.6)+.7*Math.sin(x*.87-t*sign*.85)

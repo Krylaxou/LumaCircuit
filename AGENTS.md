@@ -32,6 +32,8 @@ These standing instructions apply repository-wide to every development session, 
 - Keep command output bounded to useful lines, failures and summaries; avoid dumping full logs or large files when a focused excerpt suffices. Batch independent reads where practical. Do not trade safety or verification for token savings.
 - Keep progress and final summaries concise: changed files/behavior, verification, limitations, and next step.
 
+- Use the minimum number of agents necessary. Delegate only independent tasks with a clear benefit; avoid duplicate investigation, and integrate and verify all changes centrally. Adapt agent count and reasoning to complexity and quota without compromising safety or test coverage.
+
 ## Maintain development status
 
 Update DEVELOPMENT_STATUS.md after significant fixes, features, architecture changes, test results, hardware findings or release decisions. Keep it a short, current handoff, not a second changelog. Record the date, exact baseline/revision (when known), completed changes, outstanding bugs, evidence and next tasks. Replace stale entries; preserve material unresolved risks. Distinguish user-reported, simulated and real-hardware results and public versus local builds. Do not store secrets, private logs, or personal identifiers.

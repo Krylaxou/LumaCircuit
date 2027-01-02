@@ -1,3 +1,5 @@
+import {Colors,Symmetry} from './Creative'
+import {normalizePalette} from './engine/palette'
 import {usePlayback} from './usePlayback'
 import {framePreview,projectScreen} from './engine/framePreview'
 import {Diagnostics,record} from './Diagnostics'
@@ -11,7 +13,7 @@ import {readProfiles,writeProfiles,normalize,makeProfile,type Settings} from "./
 import {defaultRoutes,routedGrid,routeChoices,mean,type Routes,type Samples,type DisplaySource} from "./engine/routing"
 import {readCalibration} from "./engine/calibration"
 import {Board,boards,defaultFit} from "./Board"
-import {initial,defaults,gradient,Colors,spectrum,AudioControls,complement} from "./Palette"
+import {initial,defaults,gradient,spectrum,AudioControls,complement} from "./Palette"
 import {lights,styles,type Style,type Hit} from "./engine/lights"
 import {applyTone,defaultTone,defaultTones,type Tone} from "./engine/tone"
 import {DevicePreview,emptyPreview} from "./DevicePreview"
@@ -210,18 +212,22 @@ function App() {
 
   useEffect(() => () => disposeCapture(), [disposeCapture]);
 
+  const [keyPalette,setKey]=useState(initial)
+  const [linked,link]=useState(false)
+  const cycle=!!keyPalette.rainbow
+  const animateBase=tone.minimum>0&&tone.background==='rgb'
   const wakeAnimation=useRef<()=>void>(()=>{})
   useEffect(() => {
     // Reactive and solid effects sleep until an actual hit. Continuous effects
     // retain their configured cadence, including when the window is hidden.
     hits.current=[];setWaveTick(performance.now())
     let frame=0,live=true
-    const continuous=mode==="wave"&&style!=="solid"
+    const continuous=animateBase||mode==="wave"&&(style!=="solid"||cycle)
     const schedule=()=>{if(live&&!frame&&(continuous||hits.current.length))frame=window.setTimeout(tick,1000/runtime.current.profile.hz)}
     const tick=()=>{frame=0;if(!live)return;const now=performance.now();hits.current=hits.current.filter(h=>now-h.time<duration);setWaveTick(now);schedule()}
     wakeAnimation.current=schedule;schedule()
     return()=>{live=false;clearTimeout(frame);wakeAnimation.current=()=>{}}
-  }, [mode,duration,style,burst,fit.full,spot,perf]);
+  }, [mode,duration,style,burst,fit.full,spot,perf,cycle,animateBase]);
 
   const openCapturePicker = async () => {
     pickerTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null
@@ -496,30 +502,37 @@ function App() {
     window.addEventListener("keydown",down)
     return ()=>window.removeEventListener("keydown",down)
   },[mode,capturePickerOpen,overlay,spot,fit.full])
-  const [keyPalette,setKey]=useState(initial)
-  const [audioPalette,setAudioPalette]=useState(()=>{try{return {...initial,three:true,...JSON.parse(localStorage.getItem('lc65-audio-palette')||'{}')}}catch{return {...initial,three:true}}})
+
+  const [audioPalette,setAudioPalette]=useState(()=>{try{return normalizePalette(JSON.parse(localStorage.getItem('lc65-audio-palette')||'{}'),true)}catch{return {...initial,three:true}}})
   useEffect(()=>{localStorage.setItem('lc65-audio-palette',JSON.stringify(audioPalette))},[audioPalette])
   const shownAudio=demo&&mode==='audio'?demoSample:playback.on?playback.levels:audio
-  const audioPaint=useMemo(()=>gradient(audioPalette),[audioPalette])
+  const currentAudio=linked?keyPalette:audioPalette
+  const editAudio=linked?setKey:setAudioPalette
+  const audioPaint=useMemo(()=>gradient(currentAudio),[currentAudio])
   const keyPaint=useMemo(()=>gradient(keyPalette),[keyPalette])
   // Only dependencies that affect this frame should invalidate it.
   const audioInput=mode==="audio"?shownAudio:null
   const screenInput=mode==="screen"?samples:null
   const screenReference=mode==="screen"?screenColor:null
   const screenFallback=mode==="screen"?screenKeyColors:null
-  const effectTick=generated||overlay?waveTick:0
+  const effectTick=generated||overlay||animateBase?waveTick:0
+  const colors=mode==='audio'?audioPaint:keyPaint
+  const base=useMemo(()=>tone.minimum&&tone.background==='palette'?colors:animateBase?()=>hslToRgb(waveTick*.035,1,.5):undefined,[tone,colors,animateBase,animateBase?waveTick:0])
+  const linkControl=<label><input type="checkbox" checked={linked} onChange={e=>link(e.target.checked)}/> Use animation palette for audio</label>
+  const keyColors=<><Colors p={keyPalette} change={p=>setKey({...p,rainbow:false})} audio={false} single={style==='solid'||style==='pulse'&&mode==='wave'}/>
+    <label><input type="checkbox" checked={cycle} onChange={e=>setKey({...keyPalette,rainbow:e.target.checked})}/> Animated RGB</label></>
   const pulseAt=useMemo(()=>{
     const front=overlay?lights(burst==="Fireworks"?"fireworks":burst==="Star"?"pulse":burst==="Horizontal"?"horizontal":"ripple",()=>({r:255,g:255,b:255}),pulseSpeed,pulseWidth,false,duration,effectTick,hits.current):null
     const fixed=gradient({...initial,a:burstColor})(0)
     return (c:{r:number,g:number,b:number},i:number,j:number)=>{
       const boosted={r:Math.min(255,c.r*boost/100),g:Math.min(255,c.g*boost/100),b:Math.min(255,c.b*boost/100)}
       const alpha=front&&positions[i]?.[j]!==undefined?front(positions[i][j],i).r/255*power/100:0
-      return alpha?mix(boosted,harmony==="Additional"?complement(boosted):fixed,alpha):boosted
+      return alpha?mix(boosted,harmony==="Additional"?complement(boosted):harmony==="Palette"?colors(positions[i][j]/15):fixed,alpha):boosted
     }
-  },[overlay,burst,pulseSpeed,pulseWidth,duration,effectTick,burstColor,positions,power,boost,harmony])
+  },[overlay,burst,pulseSpeed,pulseWidth,duration,effectTick,burstColor,positions,power,boost,harmony,colors])
   const grid=useMemo(()=>{
     const drawAudio=audioInput?spectrum(audioInput,opts,audioPaint,performance.now()):null
-    const paint=generated?lights(style,keyPaint,speed,width,reverse,duration,effectTick,mode==="reactive"?hits.current:null):null
+    const paint=generated?lights(style,cycle?(u=>hslToRgb(u*300+effectTick*(reverse?-1:1)*(.005+speed*.0007),1,.5)):keyPaint,speed,width,reverse,duration,effectTick,mode==="reactive"?hits.current:null):null
     const selectedScreenGrid=screenInput?routedGrid(screenInput,screens,routes.keyboard,cursorDisplay):undefined
     const raw=rows.map((row,i)=>row.map((_,j)=>{
       const x=positions[i][j],off={r:0,g:0,b:0}
@@ -527,8 +540,8 @@ function App() {
         mode==="audio"?((audioReady||demo)&&drawAudio?drawAudio(x,i):off):paint!(x,i)
       return pulseAt(c,i,j)
     }))
-    return applyTone(raw,tone,mode==="audio"?audioPaint(0):screenReference??keyPaint(0),brightness)
-  },[pulseAt,audioInput,screenInput,screenReference,screenFallback,effectTick,generated,mode,style,keyPaint,speed,width,reverse,duration,overlay,burst,pulseSpeed,pulseWidth,burstColor,rows,positions,active,audioReady,demo,opts,audioPaint,screens,routes.keyboard,cursorDisplay,power,boost,harmony,tone,brightness])
+    return applyTone(raw,tone,mode==="audio"?audioPaint(0):screenReference??keyPaint(0),brightness,base)
+  },[pulseAt,audioInput,screenInput,screenReference,screenFallback,effectTick,generated,mode,style,keyPaint,speed,width,reverse,duration,overlay,burst,pulseSpeed,pulseWidth,burstColor,rows,positions,active,audioReady,demo,opts,audioPaint,screens,routes.keyboard,cursorDisplay,power,boost,harmony,tone,brightness,base,cycle])
   const {mouseColor,routedOutputs}=useMemo(()=>{
     // Cache by physical source grid so devices sharing an output do not repeat tone mapping.
     const cache=new Map<object,number[][][]>()
@@ -538,13 +551,13 @@ function App() {
       const previous=routeCache.get(route);if(previous)return previous
       const s=routedGrid(samples,screens,route,cursorDisplay);if(!s)return grid
       const found=cache.get(s);if(found){routeCache.set(route,found);return found}
-      const out=applyTone(s.map((row,i)=>row.map((c,j)=>pulseAt(c,i,j))),tone,screenColor,brightness)
+      const out=applyTone(s.map((row,i)=>row.map((c,j)=>pulseAt(c,i,j))),tone,screenColor,brightness,base)
       cache.set(s,out);routeCache.set(route,out);return out
     }
     const mouseColor=mean(outputForRoute(routes.mouse))
     const routedOutputs:Record<string,number[][][]>=mode==='screen'?{...Object.fromEntries(Object.entries(routes.devices).map(([id,route])=>[id,outputForRoute(route)])),__primary:outputForRoute("primary")}:{}
     return {mouseColor,routedOutputs}
-  },[pulseAt,grid,mode,active,screenInput,screens,cursorDisplay,boost,tone,screenReference,brightness,routes])
+  },[pulseAt,grid,mode,active,screenInput,screens,cursorDisplay,boost,tone,screenReference,brightness,routes,base])
   const [projectFrame,setProjectFrame]=useState(()=>localStorage.getItem('lc10-project')==='yes')
   const screenProject=useMemo(()=>projectFrame&&mode==='screen'?(source:number[][][])=>projectScreen(source,rows,fit):undefined,[projectFrame,mode,rows,fit])
   const shown=useMemo(()=>spot?framePreview(rows,fit,spot):screenProject?screenProject(grid):grid,[spot,rows,fit,grid,screenProject])
@@ -558,15 +571,15 @@ function App() {
   },[shown,coords,rows,fit,spot,mouseColor])
   const signal=generated?"Local effect":mode==="audio"?(demo?"Silent demonstration":audioReady?"Connected Audio":"Without audio"):active&&screenKeyColors.length?"Image received":"No image"
 
-  const settingsSnapshot=useMemo(()=>({perf,mode,brightness,speed,smoothing,style,width,reverse,duration,keyPalette,audioPalette,opts,burst,power,burstColor,boost,harmony,pulseSpeed,pulseWidth,tones,routes}),[perf,mode,brightness,speed,smoothing,style,width,reverse,duration,keyPalette,audioPalette,opts,burst,power,burstColor,boost,harmony,pulseSpeed,pulseWidth,tones,routes])
+  const settingsSnapshot=useMemo(()=>({perf,mode,brightness,speed,smoothing,style,width,reverse,duration,keyPalette,audioPalette,linked,opts,burst,power,burstColor,boost,harmony,pulseSpeed,pulseWidth,tones,routes}),[perf,mode,brightness,speed,smoothing,style,width,reverse,duration,keyPalette,audioPalette,linked,opts,burst,power,burstColor,boost,harmony,pulseSpeed,pulseWidth,tones,routes])
   function applyProfile(input:Settings){
     const valid=normalize(input);if(!valid){setNotice('Profile invalid.');return}
     const p=valid.settings as any
     const num=(v:unknown,d:number,lo=0,hi=100)=>typeof v==='number'&&Number.isFinite(v)?Math.max(lo,Math.min(hi,v)):d
     const color=(x:unknown,d:string)=>typeof x==='string'&&/^#[a-f0-9]{6}$/i.test(x)?x:d
-    const palette=(x:any,three:boolean)=>({...initial,a:color(x?.a,initial.a),b:color(x?.b,initial.b),c:color(x?.c,initial.c),hue:num(x?.hue,0,-180,180),three:typeof x?.three==='boolean'?x.three:three})
-    if(p.tones&&typeof p.tones==='object'){const base=defaultTones();for(const k of Object.keys(base) as Mode[]){const t=p.tones[k];if(t)base[k]={minimum:num(t.minimum,15),background:['fixed','same','complement'].includes(t.background)?t.background:'fixed',color:color(t.color,defaultTone.color),saturation:num(t.saturation,135,0,200),contrast:num(t.contrast,20)}}setTones(base)}
-    harmonize(p.harmony==='Solid'?'Solid':'Additional');setPulseSpeed(num(p.pulseSpeed,70));setPulseWidth(num(p.pulseWidth,35));setBurst(['Stopped','Ring','Star','Horizontal','Fireworks'].includes(p.burst)?p.burst:'Stopped');setPower(num(p.power,100));setBoost(num(p.boost,100,100,200));setBurstColor(color(p.burstColor,'#ffffff'))
+    const palette=normalizePalette;link(p.linked===true)
+    if(p.tones&&typeof p.tones==='object'){const base=defaultTones();for(const k of Object.keys(base) as Mode[]){const t=p.tones[k];if(t)base[k]={minimum:num(t.minimum,15),background:['fixed','same','complement','palette','rgb'].includes(t.background)?t.background:'fixed',color:color(t.color,defaultTone.color),saturation:num(t.saturation,135,0,200),contrast:num(t.contrast,20)}}setTones(base)}
+    harmonize(p.harmony==='Palette'?'Palette':p.harmony==='Solid'?'Solid':'Additional');setPulseSpeed(num(p.pulseSpeed,70));setPulseWidth(num(p.pulseWidth,35));setBurst(['Stopped','Ring','Star','Horizontal','Fireworks'].includes(p.burst)?p.burst:'Stopped');setPower(num(p.power,100));setBoost(num(p.boost,100,100,200));setBurstColor(color(p.burstColor,'#ffffff'))
     if(p.perf)setPerf(performanceMode(p.perf));setMode(p.mode);setBrightness(num(p.brightness,100));setSpeed(num(p.speed,62));setSmoothing(num(p.smoothing,0));setKey(palette(p.keyPalette??{a:p.selectedColor,b:p.second},false));setAudioPalette(palette(p.audioPalette,true))
     const o={...defaults};for(const k of Object.keys(defaults) as (keyof typeof defaults)[]){const d=defaults[k],v=p.opts?.[k];if(typeof d==='number'&&typeof v==='number'&&Number.isFinite(v))(o as any)[k]=Math.max(k==='focus'?-1:0,Math.min(1200,v));else if(typeof d==='boolean'&&typeof v==='boolean')(o as any)[k]=v;else if(typeof d==='string'&&typeof v==='string'&&v.length<80)(o as any)[k]=v}
     if(Array.isArray(p.opts?.frequencyColors))o.frequencyColors=defaultFrequencyColors.map((c,i)=>color(p.opts.frequencyColors[i],c));o.focus=Math.max(-1,Math.min(5,Math.round(o.focus)));options(o)
@@ -635,8 +648,9 @@ function App() {
 <details className="profile-manager" id="routing" open={mode==='screen'?true:undefined}><summary>Screens and allocation RGB</summary><p>Capture multiple screens and then assign their color. The cursor tracking uses the screen on which the mouse is located.</p><div className="profile-fields">
 {(['keyboard','mouse'] as const).map(k=><label key={k}>{k==='keyboard'?'Keyboard':'Souris (SignalRGB Split)'}<select aria-label={k==='keyboard'?'Keyboard screen':'Mouse screen'} value={routes[k]} onChange={e=>setRoutes({...routes,[k]:e.target.value})}>{routeChoices(screens).map(v=><option key={v.id} value={v.id}>{v.name}</option>)}{!routeChoices(screens).some(v=>v.id===routes[k])&&<option value={routes[k]}>Registered screen (absent)</option>}</select></label>)}</div><small>The independent SignalRGB mouse uses the new 0.7 Split effect. With the 0.6.4 effect, it keeps the common pattern.</small></details>
 {generated&&<div className="picks">{(Object.keys(styles) as Style[]).map(k=><button key={k} aria-pressed={style===k} onClick={()=>choose(k)}>{styles[k]}</button>)}</div>}
-{generated&&style!=="rainbow"&&<Colors p={keyPalette} change={setKey} audio={false} single={style==="solid"||style==="pulse"&&mode==="wave"}/>}
-{mode==="audio"&&<AudioControls opts={opts} options={options} audioPalette={audioPalette} setAudioPalette={setAudioPalette}/>}
+{generated&&style!=="rainbow"&&keyColors}
+{mode==="audio"&&<>{linkControl}<AudioControls opts={opts} options={options} audioPalette={currentAudio} setAudioPalette={editAudio}/></>}
+{mode==="screen"&&(tone.background==="palette"||harmony==="Palette")&&<Colors p={keyPalette} change={setKey} audio={false} single={false}/>}
 {[
  {name:"Brightness",v:brightness,set:setBrightness},
  ...(!generated?[{name:"Smoothing",v:smoothing,set:setSmoothing}]:[]),
@@ -648,7 +662,7 @@ function App() {
 <summary>Contrast and minimum lighting</summary>
 <small>Settings specific to each effect. The background remains visible even in dark areas or without signal.</small>
 <label>Minimum lighting · {tone.minimum}%<input type="range" min="0" max="100" value={tone.minimum} onChange={e=>adjustTone({minimum:+e.target.value})}/></label>
-<label>Background color<select aria-label="Background color" value={tone.background} onChange={e=>adjustTone({background:e.target.value as Tone['background']})}><option value="fixed">Solid</option><option value="complement">Additional to effect</option><option value="same">Same colour as the effect</option></select></label>
+<label>Background color<select aria-label="Background color" value={tone.background} onChange={e=>adjustTone({background:e.target.value as Tone['background']})}><option value="fixed">Solid</option><option value="complement">Additional to effect</option><option value="same">Same colour as the effect</option><option value="palette">Palette</option><option value="rgb">RGB cycle</option></select></label>
 {tone.background==="fixed"&&<label>Fixed background colour<input type="color" value={tone.color} onChange={e=>adjustTone({color:e.target.value})}/></label>}
 <label>Saturation · {tone.saturation}%<input type="range" min="0" max="200" value={tone.saturation} onChange={e=>adjustTone({saturation:+e.target.value})}/></label>
 <label>Contrast · {tone.contrast}%<input type="range" min="0" max="100" value={tone.contrast} onChange={e=>adjustTone({contrast:+e.target.value})}/></label>
@@ -658,7 +672,7 @@ function App() {
 <summary>Pulsar · reaction to strikes</summary>
 <div className="picks">{["Stopped","Ring","Star","Horizontal","Fireworks"].map(b=><button key={b} aria-pressed={burst===b} onClick={()=>setBurst(b)}>{b}</button>)}</div>
 {overlay&&<>
-<select aria-label="Color of Pulsar" value={harmony} onChange={e=>harmonize(e.target.value)}><option>Additional</option><option>Solid</option></select>
+<select aria-label="Color of Pulsar" value={harmony} onChange={e=>harmonize(e.target.value)}><option>Additional</option><option>Solid</option><option>Palette</option></select>
 <label>Pulsar speed · {pulseSpeed}%<input type="range" value={pulseSpeed} onChange={e=>setPulseSpeed(+e.target.value)}/></label>
 <label>Pulsar width · {pulseWidth}%<input type="range" value={pulseWidth} onChange={e=>setPulseWidth(+e.target.value)}/></label>
 {harmony==="Solid"&&<label>Color of Pulsar<input type="color" value={burstColor} onChange={e=>setBurstColor(e.target.value)}/></label>}
@@ -676,7 +690,7 @@ function App() {
 </div>}
 </details>
 {(mode==="reactive"||overlay)&&<label>Duration · {duration} ms<input type="range" min="150" max="3000" step="50" value={duration} onChange={e=>setDuration(+e.target.value)}/></label>}
-{generated&&(["horizontal","vertical","diagonal","rain"].includes(style)||mode==="wave"&&["ripple","rainbow","aurora","comets","tide","fireworks"].includes(style))&&<label className="choice"><input type="checkbox" checked={reverse} onChange={e=>flip(e.target.checked)}/> Reverse meaning</label>}
+{generated&&(["horizontal","vertical","diagonal","rain"].includes(style)||mode==="wave"&&["ripple","rainbow","aurora","comets","tide","fireworks","silk","prism","ember"].includes(style))&&<label className="choice"><input type="checkbox" checked={reverse} onChange={e=>flip(e.target.checked)}/> Reverse meaning</label>}
             <button className="text-button" onClick={()=>{adjustTone(defaultTone);if(mode==="audio"){setAudioPalette({...initial,three:true});options(defaults)}else if(generated){setKey(initial);setWidth(42);setSpeed(62);flip(false);setDuration(1100);choose("ripple")}setBrightness(100);setSmoothing(0);setBoost(100);setBurst("Stopped");harmonize("Additional");setPulseSpeed(70);setPulseWidth(35);setBurstColor("#ffffff");setPower(100)}}>Reset settings</button>
             <button className="secondary-btn full-btn" onClick={saveProfile}><Save size={15}/> Save Profile</button>
           </section>),[settingsSnapshot,named,screens,outside,origin,pulseStatus,pulseWanted,received,plan,profileId,configuration,deviceLabel,bootNote,startup,startupNote])
@@ -685,7 +699,7 @@ function App() {
       <aside className="sidebar">
         <div className="brand">
           <img className="brand-mark" src="./lumacircuit.png" alt=""/>
-          <div><strong>LumaCircuit</strong><span>0.11.0 · Studio RGB</span></div>
+          <div><strong>LumaCircuit</strong><span>0.12.0 · Studio RGB</span></div>
         </div>
         <nav aria-label="Main navigation">
           {simple?<button className={'nav-item '+(!hardware?'selected':'')} onClick={()=>view(true)}><Sparkles size={19}/> My lighting</button>:<>
@@ -745,11 +759,15 @@ function App() {
             </div>
             <section className="panel quick941">
               <h3>Quick settings</h3>
-              {mode==='audio'&&<label>Viewer<select value={opts.view} onChange={e=>options({...opts,view:e.target.value})}>{views.map(v=><option key={v}>{v}</option>)}</select></label>}
+              {mode==='audio'&&<label>Viewer<select value={opts.view} onChange={e=>options({...opts,view:e.target.value,override:false})}>{views.map(v=><option key={v}>{v}</option>)}</select></label>}
               {generated&&<label>Animation<select value={style} onChange={e=>choose(e.target.value as Style)}>{Object.entries(styles).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>}
-              {generated&&style!=='rainbow'&&<div className="quick-colors">{[
-                ['Lagoon','#32ffcf','#2289ff','#975cff'],['Aurora','#ff6754','#ff42bd','#7448ff'],['Sun','#ffbd32','#fe5224','#ee176e']
-              ].map(([name,a,b,c])=><button key={name} title={name} aria-label={name} aria-pressed={keyPalette.a===a&&keyPalette.b===b&&keyPalette.c===c} style={{background:'linear-gradient(110deg,'+a+','+b+','+c+')'}} onClick={()=>setKey({...keyPalette,a,b,c,hue:0,three:true})}/>)}</div>}
+              {generated&&style!=='rainbow'&&keyColors}
+              {mode==='audio'&&<>
+               <Symmetry opts={opts} options={options}/>
+               <label>Color source<select aria-label="Color source" value={opts.frequency||(opts.view==='Chromatic frequencies'&&!opts.override)?'frequency':opts.rgb?'rgb':'palette'} onChange={e=>options({...opts,override:true,rgb:e.target.value==='rgb',frequency:e.target.value==='frequency'})}>
+               <option value="palette">Palette</option><option value="rgb">Animated RGB</option><option value="frequency">Frequency</option></select></label>
+               {!opts.frequency&&!opts.rgb&&(opts.view!=='Chromatic frequencies'||opts.override)&&<><Colors p={currentAudio} change={editAudio} audio single={false}/>{linkControl}</>}
+              </>}
               {[
                 {name:'Brightness',v:brightness,set:setBrightness},
                 ...(!generated?[{name:'Smoothing',v:smoothing,set:setSmoothing}]:style!=='solid'&&!(mode==='reactive'&&style==='fade')?[{name:'Speed',v:speed,set:setSpeed}]:[])
@@ -832,7 +850,7 @@ function App() {
           </section>
           <Bridge screenProject={screenProject} resume={resumeOutputs} setResume={setResumeOutputs} onSetup={detected} previewVisible={visibleUI} visible={hardware} performance={profile} onPreview={setHardwarePreview} routes={routes} setRoutes={setRoutes} screens={screens} calibrationGrid={spot?shown:null} routedOutputs={routedOutputs} grid={grid} signalGrid={signalGrid} keys={keyLabels}/>
         </div>
-        <footer className="footer"><span>LumaCircuit 0.11.0</span><span>Local processing · Windows</span></footer>
+        <footer className="footer"><span>LumaCircuit 0.12.0</span><span>Local processing · Windows</span></footer>
       </main>
 
       {capturePickerOpen && (

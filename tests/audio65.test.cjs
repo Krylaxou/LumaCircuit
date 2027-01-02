@@ -28,8 +28,8 @@ test('audio envelope fades frame-rate independently and releases slower than att
  const release=envelope(a,zero,100,50,400)
  assert.ok(release.zones[0]>a.zones[0]*.7&&release.zones[0]<a.zones[0])
 })
-test('all 18 modes emit finite valid colors and no energy in silence',()=>{
- assert.equal(views.length,18)
+test('all 22 modes emit finite valid colors and no energy in silence',()=>{
+ assert.equal(views.length,22)
  for(const view of views){
   const grid=(a)=>{const f=spectrum(a,{...defaults,view},paint,1500);return Array.from({length:6},(_,y)=>Array.from({length:23},(_,x)=>f(x*15/22,y))).flat()}
   assert.ok(grid(silence()).every(c=>Object.values(c).every(v=>v===0)),view)
